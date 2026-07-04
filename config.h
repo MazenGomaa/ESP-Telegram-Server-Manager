@@ -1,0 +1,32 @@
+#pragma once
+
+// Non-secret, per-board configuration: pin assignments and timing constants.
+//
+// ESP32-C3's GPIO2 is a boot-strapping pin, so it can't reuse the ESP8266
+// pinout as-is. Pin roles below are chosen to avoid strapping/input-only
+// pins on each board; physical wiring must match this table per board:
+//
+//   Role   | ESP8266 | ESP32 | ESP32-C3
+//   -------|---------|-------|----------
+//   ledPin |    2    |   2   |    8
+//   HWpin  |    5    |   5   |    4
+//   PWpin  |    4    |  18   |    5
+
+#if defined(ESP8266)
+  #define ledPin 2
+  #define HWpin  5
+  #define PWpin  4
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+  #define ledPin 8
+  #define HWpin  4
+  #define PWpin  5
+#elif defined(ARDUINO_ARCH_ESP32)
+  #define ledPin 2
+  #define HWpin  5
+  #define PWpin  18
+#else
+  #error "Unsupported board: define ledPin, HWpin, PWpin for this target in config.h"
+#endif
+
+const unsigned long BOT_MTBS = 3000;        // mean time between scan messages
+const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
