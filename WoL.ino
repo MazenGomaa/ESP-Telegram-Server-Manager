@@ -131,7 +131,7 @@ static volatile bool pingSessionDone = false;
 static volatile uint32_t pingReplyCount = 0;
 
 static void onPingSuccess(esp_ping_handle_t hdl, void *args) {
-  pingReplyCount++;
+  pingReplyCount = pingReplyCount + 1;
 }
 
 static void onPingEnd(esp_ping_handle_t hdl, void *args) {
