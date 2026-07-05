@@ -25,7 +25,6 @@
 const char* ssid = SECRET_SSID;
 const char* password = SECRET_PASS;
 unsigned long previousReset;
-unsigned long bot_lasttime;          // last time messages' scan has been done
 
 
 #if defined(ESP8266)
@@ -266,15 +265,9 @@ void setup() {
 
 
 void loop() {
-  if (millis() - bot_lasttime > BOT_MTBS) {
-    int numNewMessages = bot.getUpdates(bot.last_message_received + 1);
-
-    while (numNewMessages) {
-      Serial.println("got response");
-      handleNewMessages(numNewMessages);
-      numNewMessages = bot.getUpdates(bot.last_message_received + 1);
-    }
-    bot_lasttime = millis();
+  TBMessage msg;
+  if (bot.getNewMessage(msg)) {
+    handleNewMessage(msg);
   }
 
   if (millis() - previousReset > RESET_TIME) {
