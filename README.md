@@ -24,7 +24,7 @@ Board detection and per-board differences (pin assignments, watchdog API, TLS ro
 
 ## Setup
 
-1. Install the required libraries in your Arduino environment: `UniversalTelegramBot`, `WiFiUdp`/`WakeOnLan`, `ESPping` (used on ESP8266 only), plus the ESP8266 or ESP32 Arduino board package.
+1. Install the required libraries in your Arduino environment: `AsyncTelegram2`, `WiFiUdp`/`WakeOnLan`, `ESPping` (used on ESP8266 only), plus the ESP8266 or ESP32 Arduino board package.
 2. Copy `secrets.h.example` to `secrets.h` and fill in your Wi-Fi credentials, Telegram bot token, your Telegram user ID, the target PC's MAC address, and its IP address.
 3. Wire `ledPin`, `HWpin`, and `PWpin` per the table in `config.h` for whichever board you're flashing.
 4. Compile and flash `WoL.ino` with the Arduino IDE or `arduino-cli`, targeting your board's FQBN.
