@@ -45,83 +45,78 @@ inline void feedWatchdog() {
 }
 
 
-void handleNewMessages(int numNewMessages){
-  
-  Serial.print("handleNewMessages ");
-  Serial.println(numNewMessages);
+void handleNewMessage(TBMessage &msg) {
 
-  for (int i = 0; i < numNewMessages; i++)
-  {
-    Serial.println(bot.messages[i].from_id);
-    if (bot.messages[i].from_id != MY_ID) continue;
+  Serial.print("handleNewMessage from ");
+  Serial.println((long)msg.sender.id);
 
-    String chat_id = bot.messages[i].chat_id;
-    String text = bot.messages[i].text;
+  if (msg.sender.id != MY_ID) return;
 
-    String from_name = bot.messages[i].from_name;
-    if (from_name == "") from_name = "Guest";
+  String text = msg.text;
 
-    if (text == "/wol") {
-      sendWOL();
-      bot.sendMessage(chat_id, "WoL Packet sent!", "");
-    } 
-    else if (text == "/alive") {
-      bot.sendMessage(chat_id, "yuuup!", "");
-    } 
-    else if (text == "/ping") {
-      bot.sendMessage(chat_id, "Pinging PC....", "");
-      bot.sendMessage(chat_id, pingPc(), "");
-    } 
-    else if (text == "/ledon") {
-      digitalWrite(ledPin, LOW); // turn the LED on
-      bot.sendMessage(chat_id, "Led is ON", "");
-    } 
-    else if (text == "/ledoff") {
-      digitalWrite(ledPin, HIGH); // turn the LED off
-      bot.sendMessage(chat_id, "Led is OFF", "");
+  String from_name = msg.sender.firstName;
+  if (from_name == "") from_name = "Guest";
+
+  if (text == "/wol") {
+    sendWOL();
+    bot.sendMessage(msg, "WoL Packet sent!");
+  }
+  else if (text == "/alive") {
+    bot.sendMessage(msg, "yuuup!");
+  }
+  else if (text == "/ping") {
+    bot.sendMessage(msg, "Pinging PC....");
+    bot.sendMessage(msg, pingPc());
+  }
+  else if (text == "/ledon") {
+    digitalWrite(ledPin, LOW); // turn the LED on
+    bot.sendMessage(msg, "Led is ON");
+  }
+  else if (text == "/ledoff") {
+    digitalWrite(ledPin, HIGH); // turn the LED off
+    bot.sendMessage(msg, "Led is OFF");
+  }
+  else if (text == "/hwtog") {
+
+    if (digitalRead(PWpin)) {
+      bot.sendMessage(msg, "Powering On the PC thrugh HW...");
+    } else {
+      bot.sendMessage(msg, "Powering Off the PC thrugh HW...");
     }
-    else if (text == "/hwtog") {
 
-      if(digitalRead(PWpin)){     
-        bot.sendMessage(chat_id, "Powering On the PC thrugh HW...", "");
-      }else{
-        bot.sendMessage(chat_id, "Powering Off the PC thrugh HW...", "");
-      }
+    delay(500);
+    digitalWrite(HWpin, LOW);
+    delay(500);
+    digitalWrite(HWpin, HIGH);
 
-      delay(500);
-      digitalWrite(HWpin, LOW); 
-      delay(500);
-      digitalWrite(HWpin, HIGH); 
+    delay(3000);
 
-      delay(3000);
-
-      if(!digitalRead(PWpin)){     
-        bot.sendMessage(chat_id, "PC is now Powerd on", "");
-      }else{
-        bot.sendMessage(chat_id, "PC is now Powerd off", "");
-      }
+    if (!digitalRead(PWpin)) {
+      bot.sendMessage(msg, "PC is now Powerd on");
+    } else {
+      bot.sendMessage(msg, "PC is now Powerd off");
     }
-    else if (text == "/pwstat") {
-      if(!digitalRead(PWpin)){     
-        bot.sendMessage(chat_id, "The PC is Powerd on", "");
-      }else{
-        bot.sendMessage(chat_id, "The PC is Powerd off", "");
-      }
-    } 
-    else if (text == "/start") {
-      String welcome = "Welcome to **PCman Bot**, " + from_name + ".\n";
-      welcome += "This bot allows you to remotely control your computer using an ESP.\n\n";
-      welcome += "Here are the available commands:\n";
-      welcome += "/wol : Send a WOL Packet\n";
-      welcome += "/alive : Check the bot status\n";
-      welcome += "/ledon : Switch the Led ON\n";
-      welcome += "/ledoff : Switch the Led OFF\n";
-      welcome += "/pwstat : Check the PC's Power status\n";
-      welcome += "/ping : Check the PC's network status\n";
-      welcome += "/hwtog : Toggle the PC's HW power switch\n";
-
-      bot.sendMessage(chat_id, welcome, "Markdown");
+  }
+  else if (text == "/pwstat") {
+    if (!digitalRead(PWpin)) {
+      bot.sendMessage(msg, "The PC is Powerd on");
+    } else {
+      bot.sendMessage(msg, "The PC is Powerd off");
     }
+  }
+  else if (text == "/start") {
+    String welcome = "Welcome to <b>PCman Bot</b>, " + from_name + ".\n";
+    welcome += "This bot allows you to remotely control your computer using an ESP.\n\n";
+    welcome += "Here are the available commands:\n";
+    welcome += "/wol : Send a WOL Packet\n";
+    welcome += "/alive : Check the bot status\n";
+    welcome += "/ledon : Switch the Led ON\n";
+    welcome += "/ledoff : Switch the Led OFF\n";
+    welcome += "/pwstat : Check the PC's Power status\n";
+    welcome += "/ping : Check the PC's network status\n";
+    welcome += "/hwtog : Toggle the PC's HW power switch\n";
+
+    bot.sendMessage(msg, welcome);
   }
 }
 
