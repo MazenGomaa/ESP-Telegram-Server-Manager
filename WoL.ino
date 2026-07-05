@@ -223,7 +223,7 @@ void setup() {
 #if defined(ESP8266)
   secured_client.setTrustAnchors(&cert); // Add root certificate for api.telegram.org
 #elif defined(ARDUINO_ARCH_ESP32)
-  secured_client.setCACert(TELEGRAM_CERTIFICATE_ROOT); // Add root certificate for api.telegram.org
+  secured_client.setCACert(telegram_cert); // Add root certificate for api.telegram.org
 #endif
   WiFi.begin(ssid, password);             // Connect to the network
  
@@ -243,16 +243,29 @@ void setup() {
 
   WOL.calculateBroadcastAddress(WiFi.localIP(), WiFi.subnetMask());
 
+  bot.setTelegramToken(BOT_TOKEN);
+  bot.setFormattingStyle(AsyncTelegram2::HTML);
+  bot.setUpdateTime(BOT_MTBS);
+  bot.begin();
+
   // Discard any messages sent while the bot was offline so they don't get
   // executed on startup - only messages sent after this point are handled.
-  int flushedMessages = bot.getUpdates(bot.last_message_received + 1);
-  while (flushedMessages) {
+  // AsyncTelegram2 polls asynchronously, so keep draining until 5 full
+  // seconds pass with no message received (not just the first empty poll).
+  bot.setUpdateTime(200);
+  TBMessage flushMsg;
+  unsigned long lastFlushMessageTime = millis();
+  while (millis() - lastFlushMessageTime < 5000) {
+    if (bot.getNewMessage(flushMsg)) {
+      lastFlushMessageTime = millis();
+    }
     feedWatchdog();
-    flushedMessages = bot.getUpdates(bot.last_message_received + 1);
+    delay(50);
   }
+  bot.setUpdateTime(BOT_MTBS);
 
   digitalWrite(ledPin, HIGH); // turn the LED on
-  bot.sendMessage(MY_ID, "Bot is alive!", "");
+  bot.sendTo(MY_ID, "Bot is alive!");
   feedWatchdog();  //  watchdog timer feed
 }
 
