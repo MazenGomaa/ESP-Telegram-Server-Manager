@@ -13,7 +13,7 @@
 #endif
 
 #include <WiFiClientSecure.h>
-#include <UniversalTelegramBot.h>
+#include <AsyncTelegram2.h>
 #include <WiFiUdp.h>
 #include <WakeOnLan.h>
 #include <string>
@@ -29,10 +29,10 @@ unsigned long bot_lasttime;          // last time messages' scan has been done
 
 
 #if defined(ESP8266)
-X509List cert(TELEGRAM_CERTIFICATE_ROOT);
+X509List cert(telegram_cert);
 #endif
 WiFiClientSecure secured_client;
-UniversalTelegramBot bot(BOT_TOKEN, secured_client);
+AsyncTelegram2 bot(secured_client);
 WiFiUDP UDP;
 WakeOnLan WOL(UDP);
 
