@@ -67,6 +67,10 @@ void handleNewMessage(TBMessage &msg) {
     bot.sendMessage(msg, "Pinging PC....");
     bot.sendMessage(msg, pingPc());
   }
+  else if (text == "/extip") {
+    bot.sendMessage(msg, "Checking external IP....");
+    bot.sendMessage(msg, getExternalIP());
+  }
   else if (text == "/ledon") {
     digitalWrite(ledPin, LOW); // turn the LED on
     bot.sendMessage(msg, "Led is ON");
@@ -113,6 +117,7 @@ void handleNewMessage(TBMessage &msg) {
     welcome += "/ledoff : Switch the Led OFF\n";
     welcome += "/pwstat : Check the PC's Power status\n";
     welcome += "/ping : Check the PC's network status\n";
+    welcome += "/extip : Check the ESP's external IP\n";
     welcome += "/hwtog : Toggle the PC's HW power switch\n";
 
     bot.sendMessage(msg, welcome);
@@ -281,36 +286,50 @@ void loop() {
 
 
 
-// String getExternalIP() {
-//   WiFiClientSecure client;
-//   client.setInsecure(); // Use this if you don't want to verify the certificate
-  
-//   const char* host = "api.ipify.org";
-//   const int httpsPort = 443;
-  
-//   if (!client.connect(host, httpsPort)) {
-//     Serial.println("Connection to api.ipify.org failed");
-//     return "Connection failed";
-//   }
-  
-//   client.print(String("GET / HTTP/1.1\r\n") +
-//                "Host: " + host + "\r\n" + 
-//                "User-Agent: ESP8266\r\n" + 
-//                "Connection: close\r\n\r\n");
-  
-//   while (client.connected() && !client.available()) {
-//     delay(10);
-//   }
-  
-//   String line;
-//   while (client.available()) {
-//     line = client.readStringUntil('\r');
-//   }
-  
-//   int index = line.indexOf('\n');
-//   if (index > 0) {
-//     line = line.substring(index + 1);
-//   }
-  
-//   return line;
-// }
+String getExternalIP() {
+  WiFiClient client;
+
+  if (!client.connect("api.ipify.org", 80)) {
+    return "Could not reach IP lookup service";
+  }
+
+  client.print(String("GET / HTTP/1.0\r\n") +
+               "Host: api.ipify.org\r\n" +
+               "User-Agent: ESP-WoL-Bot\r\n" +
+               "Connection: close\r\n\r\n");
+
+  unsigned long requestStart = millis();
+  while (client.connected() && !client.available() && millis() - requestStart < 5000) {
+    feedWatchdog();
+    delay(10);
+  }
+
+  if (!client.available()) {
+    client.stop();
+    return "Could not reach IP lookup service";
+  }
+
+  bool headersEnded = false;
+  String ip = "";
+  unsigned long readStart = millis();
+  while ((client.connected() || client.available()) && millis() - readStart < 5000) {
+    if (client.available()) {
+      String line = client.readStringUntil('\n');
+      line.trim();
+      if (!headersEnded) {
+        if (line.length() == 0) headersEnded = true;
+      } else {
+        ip += line;
+      }
+    }
+    feedWatchdog();
+  }
+
+  client.stop();
+
+  ip.trim();
+  if (ip.length() == 0) {
+    return "Could not reach IP lookup service";
+  }
+  return ip;
+}
