@@ -31,3 +31,7 @@
 const unsigned long BOT_MTBS = 3000;        // mean time between scan messages
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
 const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps the OTA listener active
+
+const int MAX_DEVICES = 10;             // max devices storable in the NVS device registry
+const int SCAN_BATCH_SIZE = 8;          // ARP requests sent per batch during /scan (lwIP's ARP table is small)
+const unsigned long ARP_WAIT_MS = 300;  // wait after sending a batch of ARP requests before reading results
