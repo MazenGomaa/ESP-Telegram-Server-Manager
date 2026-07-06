@@ -1,0 +1,48 @@
+#if defined(ESP8266)
+  #include <ESP8266WiFi.h>
+#elif defined(ARDUINO_ARCH_ESP32)
+  #include <WiFi.h>
+#endif
+
+#include "telegram_bot.h"
+#include "watchdog.h"
+#include "secrets.h"
+#include "config.h"
+
+#if defined(ESP8266)
+X509List cert(telegram_cert);
+#endif
+WiFiClientSecure secured_client;
+AsyncTelegram2 bot(secured_client);
+
+void setupTelegramBot() {
+  configTime(0, 0, "pool.ntp.org");      // get UTC time via NTP
+#if defined(ESP8266)
+  secured_client.setTrustAnchors(&cert); // Add root certificate for api.telegram.org
+#elif defined(ARDUINO_ARCH_ESP32)
+  secured_client.setCACert(telegram_cert); // Add root certificate for api.telegram.org
+#endif
+
+  bot.setTelegramToken(BOT_TOKEN);
+  bot.setFormattingStyle(AsyncTelegram2::HTML);
+  bot.setUpdateTime(BOT_MTBS);
+  bot.begin();
+
+  // Discard any messages sent while the bot was offline so they don't get
+  // executed on startup - only messages sent after this point are handled.
+  // AsyncTelegram2 polls asynchronously, so keep draining until 5 full
+  // seconds pass with no message received (not just the first empty poll).
+  bot.setUpdateTime(200);
+  TBMessage flushMsg;
+  unsigned long lastFlushMessageTime = millis();
+  while (millis() - lastFlushMessageTime < 5000) {
+    if (bot.getNewMessage(flushMsg)) {
+      lastFlushMessageTime = millis();
+    }
+    feedWatchdog();
+    delay(50);
+  }
+  bot.setUpdateTime(BOT_MTBS);
+
+  bot.sendTo(MY_ID, "Bot is alive!");
+}
