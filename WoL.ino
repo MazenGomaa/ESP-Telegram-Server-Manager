@@ -16,6 +16,7 @@
 #include <AsyncTelegram2.h>
 #include <WiFiUdp.h>
 #include <WakeOnLan.h>
+#include <ArduinoOTA.h>
 #include <string>
 
 #include "secrets.h"
@@ -25,6 +26,8 @@
 const char* ssid = SECRET_SSID;
 const char* password = SECRET_PASS;
 unsigned long previousReset;
+bool otaActive = false;
+unsigned long otaWindowEnd = 0;
 
 
 #if defined(ESP8266)
@@ -78,6 +81,11 @@ void handleNewMessage(TBMessage &msg) {
   else if (text == "/ledoff") {
     digitalWrite(ledPin, HIGH); // turn the LED off
     bot.sendMessage(msg, "Led is OFF");
+  }
+  else if (text == "/ota") {
+    otaActive = true;
+    otaWindowEnd = millis() + OTA_WINDOW_MS;
+    bot.sendMessage(msg, "OTA update mode enabled for 5 minutes. Device IP: " + WiFi.localIP().toString());
   }
   else if (text == "/hwtog") {
 
@@ -242,6 +250,22 @@ void setup() {
 
   WOL.calculateBroadcastAddress(WiFi.localIP(), WiFi.subnetMask());
 
+  ArduinoOTA.setHostname("WoL-Bot");
+  ArduinoOTA.onStart([]() {
+    feedWatchdog();
+    bot.sendTo(MY_ID, "OTA update starting...");
+  });
+  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+    feedWatchdog();
+  });
+  ArduinoOTA.onEnd([]() {
+    bot.sendTo(MY_ID, "OTA update complete, rebooting...");
+  });
+  ArduinoOTA.onError([](ota_error_t error) {
+    bot.sendTo(MY_ID, "OTA update failed (error " + String(error) + ")");
+  });
+  ArduinoOTA.begin();
+
   bot.setTelegramToken(BOT_TOKEN);
   bot.setFormattingStyle(AsyncTelegram2::HTML);
   bot.setUpdateTime(BOT_MTBS);
@@ -270,6 +294,13 @@ void setup() {
 
 
 void loop() {
+  if (otaActive) {
+    ArduinoOTA.handle();
+    if (millis() > otaWindowEnd) {
+      otaActive = false;
+    }
+  }
+
   TBMessage msg;
   if (bot.getNewMessage(msg)) {
     handleNewMessage(msg);

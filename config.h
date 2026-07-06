@@ -30,3 +30,4 @@
 
 const unsigned long BOT_MTBS = 3000;        // mean time between scan messages
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
+const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps the OTA listener active
