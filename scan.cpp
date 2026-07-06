@@ -39,7 +39,7 @@ String scanNetwork(int startOctet, int endOctet) {
   int foundCount = 0;
 
   batchedArpScan(startOctet, endOctet, [&](const IPAddress &ip, const String &mac) {
-    result += ip.toString() + " -> " + mac + "\n";
+    result += ip.toString() + " / " + mac + "\n";
     foundCount++;
   });
 

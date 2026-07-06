@@ -111,7 +111,9 @@ void handleNewMessage(TBMessage &msg) {
       String target = args.substring(spaceIdx + 1);
       target.trim();
 
-      if (target.indexOf(':') >= 0) {
+      if (name.indexOf('<') >= 0 || name.indexOf('>') >= 0 || name.indexOf('&') >= 0) {
+        bot.sendMessage(msg, "Device names can't contain &lt; &gt; or &amp; characters.");
+      } else if (target.indexOf(':') >= 0) {
         bot.sendMessage(msg, "Scanning for device with MAC " + target + "...");
         String foundIp;
         if (findIPByMAC(target, foundIp)) {
