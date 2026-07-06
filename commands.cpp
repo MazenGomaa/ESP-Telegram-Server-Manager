@@ -14,6 +14,12 @@
 #include "secrets.h"
 #include "config.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#include "devices.h"
+#include "arp.h"
+#include "scan.h"
+#endif
+
 void handleNewMessage(TBMessage &msg) {
 
   Serial.print("handleNewMessage from ");
@@ -27,15 +33,36 @@ void handleNewMessage(TBMessage &msg) {
   if (from_name == "") from_name = "Guest";
 
   if (text == "/wol") {
-    sendWOL();
+#if defined(ESP8266)
+    sendWOL(MAC_ADDR);
     bot.sendMessage(msg, "WoL Packet sent!");
+#elif defined(ARDUINO_ARCH_ESP32)
+    String mac;
+    if (!getSelectedDeviceMAC(mac)) {
+      bot.sendMessage(msg, "No device selected. Use /select <name> first.");
+    } else {
+      sendWOL(mac.c_str());
+      bot.sendMessage(msg, "WoL Packet sent!");
+    }
+#endif
   }
   else if (text == "/alive") {
     bot.sendMessage(msg, "yuuup!");
   }
   else if (text == "/ping") {
     bot.sendMessage(msg, "Pinging PC....");
-    bot.sendMessage(msg, pingPc());
+#if defined(ESP8266)
+    bot.sendMessage(msg, pingPc(PC_IP));
+#elif defined(ARDUINO_ARCH_ESP32)
+    String ipStr;
+    if (!getSelectedDeviceIP(ipStr)) {
+      bot.sendMessage(msg, "No device selected. Use /select <name> first.");
+    } else {
+      IPAddress ip;
+      ip.fromString(ipStr);
+      bot.sendMessage(msg, pingPc(ip));
+    }
+#endif
   }
   else if (text == "/extip") {
     bot.sendMessage(msg, "Checking external IP....");
@@ -56,6 +83,85 @@ void handleNewMessage(TBMessage &msg) {
     triggerOTA();
     bot.sendMessage(msg, "OTA update mode enabled for 5 minutes. Device IP: " + WiFi.localIP().toString());
   }
+#if defined(ARDUINO_ARCH_ESP32)
+  else if (text == "/scan" || text.startsWith("/scan ")) {
+    int startOctet = 1;
+    int endOctet = 50;
+    if (text.length() > 6) {
+      String args = text.substring(6);
+      args.trim();
+      int spaceIdx = args.indexOf(' ');
+      if (spaceIdx > 0) {
+        startOctet = args.substring(0, spaceIdx).toInt();
+        endOctet = args.substring(spaceIdx + 1).toInt();
+      }
+    }
+    bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
+    bot.sendMessage(msg, scanNetwork(startOctet, endOctet));
+  }
+  else if (text.startsWith("/add ")) {
+    String args = text.substring(5);
+    args.trim();
+    int spaceIdx = args.indexOf(' ');
+    if (spaceIdx < 0) {
+      bot.sendMessage(msg, "Usage: /add <name> <ip-or-mac>");
+    } else {
+      String name = args.substring(0, spaceIdx);
+      String target = args.substring(spaceIdx + 1);
+      target.trim();
+
+      if (target.indexOf(':') >= 0) {
+        bot.sendMessage(msg, "Scanning for device with MAC " + target + "...");
+        String foundIp;
+        if (findIPByMAC(target, foundIp)) {
+          saveDevice(name, foundIp, target);
+          bot.sendMessage(msg, "Added " + name + ": " + foundIp + " / " + target);
+        } else {
+          bot.sendMessage(msg, "Could not find a device with that MAC address.");
+        }
+      } else if (target.indexOf('.') >= 0) {
+        IPAddress ip;
+        if (!ip.fromString(target)) {
+          bot.sendMessage(msg, "Invalid IP address.");
+        } else {
+          arpSendRequest(ip);
+          delay(300);
+          feedWatchdog();
+          String mac;
+          if (arpLookup(ip, mac)) {
+            saveDevice(name, target, mac);
+            bot.sendMessage(msg, "Added " + name + ": " + target + " / " + mac);
+          } else {
+            bot.sendMessage(msg, "Could not resolve MAC address for that IP.");
+          }
+        }
+      } else {
+        bot.sendMessage(msg, "Usage: /add <name> <ip-or-mac>");
+      }
+    }
+  }
+  else if (text == "/devices") {
+    bot.sendMessage(msg, listDevices());
+  }
+  else if (text.startsWith("/remove ")) {
+    String name = text.substring(8);
+    name.trim();
+    if (removeDevice(name)) {
+      bot.sendMessage(msg, "Removed device: " + name);
+    } else {
+      bot.sendMessage(msg, "No saved device named '" + name + "'.");
+    }
+  }
+  else if (text.startsWith("/select ")) {
+    String name = text.substring(8);
+    name.trim();
+    if (selectDevice(name)) {
+      bot.sendMessage(msg, "Selected device: " + name);
+    } else {
+      bot.sendMessage(msg, "No saved device named '" + name + "'.");
+    }
+  }
+#endif
   else if (text == "/hwtog") {
 
     if (digitalRead(PWpin)) {
@@ -96,6 +202,14 @@ void handleNewMessage(TBMessage &msg) {
     welcome += "/extip - Check the ESP's external IP\n";
     welcome += "/uptime - Check how long the bot has been running\n";
     welcome += "/alive - Check the bot status\n\n";
+#if defined(ARDUINO_ARCH_ESP32)
+    welcome += "<b>Device registry</b>\n";
+    welcome += "/scan [start] [end] - Scan the network for devices (default 1-50)\n";
+    welcome += "/add <name> <ip-or-mac> - Save a device by IP or MAC\n";
+    welcome += "/devices - List saved devices\n";
+    welcome += "/remove <name> - Delete a saved device\n";
+    welcome += "/select <name> - Choose which device /wol and /ping target\n\n";
+#endif
     welcome += "<b>ESP controls</b>\n";
     welcome += "/ledon / /ledoff - Toggle the onboard LED\n";
     welcome += "/ota - Enable OTA firmware update mode for 5 minutes\n";
