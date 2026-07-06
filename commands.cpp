@@ -40,7 +40,7 @@ void handleNewMessage(TBMessage &msg) {
 #elif defined(ARDUINO_ARCH_ESP32)
     String mac;
     if (!getSelectedDeviceMAC(mac)) {
-      bot.sendMessage(msg, "No device selected. Use /select <name> first.");
+      bot.sendMessage(msg, "No device selected. Use /select &lt;name&gt; first.");
     } else {
       sendWOL(mac.c_str());
       bot.sendMessage(msg, "WoL Packet sent!");
@@ -57,7 +57,7 @@ void handleNewMessage(TBMessage &msg) {
 #elif defined(ARDUINO_ARCH_ESP32)
     String ipStr;
     if (!getSelectedDeviceIP(ipStr)) {
-      bot.sendMessage(msg, "No device selected. Use /select <name> first.");
+      bot.sendMessage(msg, "No device selected. Use /select &lt;name&gt; first.");
     } else {
       IPAddress ip;
       ip.fromString(ipStr);
@@ -105,7 +105,7 @@ void handleNewMessage(TBMessage &msg) {
     args.trim();
     int spaceIdx = args.indexOf(' ');
     if (spaceIdx < 0) {
-      bot.sendMessage(msg, "Usage: /add <name> <ip-or-mac>");
+      bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip-or-mac&gt;");
     } else {
       String name = args.substring(0, spaceIdx);
       String target = args.substring(spaceIdx + 1);
@@ -137,7 +137,7 @@ void handleNewMessage(TBMessage &msg) {
           }
         }
       } else {
-        bot.sendMessage(msg, "Usage: /add <name> <ip-or-mac>");
+        bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip-or-mac&gt;");
       }
     }
   }
@@ -206,10 +206,10 @@ void handleNewMessage(TBMessage &msg) {
 #if defined(ARDUINO_ARCH_ESP32)
     welcome += "<b>Device registry</b>\n";
     welcome += "/scan [start] [end] - Scan the network for devices (default 1-50)\n";
-    welcome += "/add <name> <ip-or-mac> - Save a device by IP or MAC\n";
+    welcome += "/add &lt;name&gt; &lt;ip-or-mac&gt; - Save a device by IP or MAC\n";
     welcome += "/devices - List saved devices\n";
-    welcome += "/remove <name> - Delete a saved device\n";
-    welcome += "/select <name> - Choose which device /wol and /ping target\n\n";
+    welcome += "/remove &lt;name&gt; - Delete a saved device\n";
+    welcome += "/select &lt;name&gt; - Choose which device /wol and /ping target\n\n";
 #endif
     welcome += "<b>ESP controls</b>\n";
     welcome += "/ledon / /ledoff - Toggle the onboard LED\n";
