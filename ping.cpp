@@ -10,7 +10,6 @@
 
 #include "ping.h"
 #include "watchdog.h"
-#include "secrets.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 static volatile bool pingSessionDone = false;
@@ -25,15 +24,15 @@ static void onPingEnd(esp_ping_handle_t hdl, void *args) {
 }
 #endif
 
-const String pingPc() {
+const String pingPc(IPAddress targetIp) {
 #if defined(ESP8266)
-    bool ret = Ping.ping(PC_IP);
+    bool ret = Ping.ping(targetIp);
 #elif defined(ARDUINO_ARCH_ESP32)
     pingReplyCount = 0;
     pingSessionDone = false;
 
     ip_addr_t target_addr;
-    IP_ADDR4(&target_addr, PC_IP[0], PC_IP[1], PC_IP[2], PC_IP[3]);
+    IP_ADDR4(&target_addr, targetIp[0], targetIp[1], targetIp[2], targetIp[3]);
 
     esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
     config.target_addr = target_addr;
