@@ -120,16 +120,19 @@ void handleNewMessage(TBMessage &msg) {
   }
   else if (text == "/start") {
     String welcome = "Welcome to <b>PCman Bot</b>, " + from_name + ".\n";
-    welcome += "This bot allows you to remotely control your computer using an ESP.\n\n";
-    welcome += "Here are the available commands:\n";
-    welcome += "/wol : Send a WOL Packet\n";
-    welcome += "/alive : Check the bot status\n";
-    welcome += "/ledon : Switch the Led ON\n";
-    welcome += "/ledoff : Switch the Led OFF\n";
-    welcome += "/pwstat : Check the PC's Power status\n";
-    welcome += "/ping : Check the PC's network status\n";
-    welcome += "/extip : Check the ESP's external IP\n";
-    welcome += "/hwtog : Toggle the PC's HW power switch\n";
+    welcome += "This bot lets you remotely control your computer through an ESP.\n\n";
+    welcome += "<b>Power control</b>\n";
+    welcome += "<code>/wol</code> - Send a Wake-on-LAN packet\n";
+    welcome += "<code>/hwtog</code> - Toggle the PC's physical power switch\n";
+    welcome += "<code>/pwstat</code> - Check the PC's power status\n\n";
+    welcome += "<b>Diagnostics</b>\n";
+    welcome += "<code>/ping</code> - Check the PC's network status\n";
+    welcome += "<code>/extip</code> - Check the ESP's external IP\n";
+    welcome += "<code>/uptime</code> - Check how long the bot has been running\n";
+    welcome += "<code>/alive</code> - Check the bot status\n\n";
+    welcome += "<b>ESP controls</b>\n";
+    welcome += "<code>/ledon</code> / <code>/ledoff</code> - Toggle the onboard LED\n";
+    welcome += "<code>/ota</code> - Enable OTA firmware update mode for 5 minutes\n";
 
     bot.sendMessage(msg, welcome);
   }
