@@ -1,3 +1,3 @@
 #pragma once
 
-void sendWOL();
+void sendWOL(const char* mac);

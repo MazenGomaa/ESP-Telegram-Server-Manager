@@ -8,12 +8,11 @@
 
 #include "send_wol.h"
 #include "globals.h"
-#include "secrets.h"
 #include "config.h"
 
-void sendWOL() {
+void sendWOL(const char* mac) {
   digitalWrite(ledPin, LOW);
-  WOL.sendMagicPacket(MAC_ADDR); // send WOL on default port (9)
+  WOL.sendMagicPacket(mac); // send WOL on default port (9)
   delay(300);
   digitalWrite(ledPin, HIGH);
 }
