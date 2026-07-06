@@ -100,7 +100,7 @@ void handleNewMessage(TBMessage &msg) {
     bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
     bot.sendMessage(msg, scanNetwork(startOctet, endOctet));
   }
-  else if (text.startsWith("/add ")) {
+  else if (text == "/add" || text.startsWith("/add ")) {
     String args = text.substring(5);
     args.trim();
     int spaceIdx = args.indexOf(' ');
@@ -144,19 +144,23 @@ void handleNewMessage(TBMessage &msg) {
   else if (text == "/devices") {
     bot.sendMessage(msg, listDevices());
   }
-  else if (text.startsWith("/remove ")) {
+  else if (text == "/remove" || text.startsWith("/remove ")) {
     String name = text.substring(8);
     name.trim();
-    if (removeDevice(name)) {
+    if (name == "") {
+      bot.sendMessage(msg, "Usage: /remove &lt;name&gt;");
+    } else if (removeDevice(name)) {
       bot.sendMessage(msg, "Removed device: " + name);
     } else {
       bot.sendMessage(msg, "No saved device named '" + name + "'.");
     }
   }
-  else if (text.startsWith("/select ")) {
+  else if (text == "/select" || text.startsWith("/select ")) {
     String name = text.substring(8);
     name.trim();
-    if (selectDevice(name)) {
+    if (name == "") {
+      bot.sendMessage(msg, "Usage: /select &lt;name&gt;");
+    } else if (selectDevice(name)) {
       bot.sendMessage(msg, "Selected device: " + name);
     } else {
       bot.sendMessage(msg, "No saved device named '" + name + "'.");
