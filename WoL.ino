@@ -22,6 +22,7 @@
 #endif
 
 unsigned long previousReset;
+unsigned long lastWifiCheck = 0;
 
 WiFiUDP UDP;
 WakeOnLan WOL(UDP);
@@ -75,6 +76,14 @@ void loop() {
   TBMessage msg;
   if (bot.getNewMessage(msg)) {
     handleNewMessage(msg);
+  }
+
+  if (millis() - lastWifiCheck > 30000) {
+    lastWifiCheck = millis();
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("WiFi disconnected, attempting reconnect...");
+      WiFi.reconnect();
+    }
   }
 
   if (millis() - previousReset > RESET_TIME) {
