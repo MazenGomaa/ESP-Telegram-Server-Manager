@@ -17,6 +17,10 @@
 #include "ota.h"
 #include "commands.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#include "arp.h"
+#endif
+
 unsigned long previousReset;
 
 WiFiUDP UDP;
@@ -56,6 +60,10 @@ void setup() {
 
   setupOTA();
   setupTelegramBot();
+
+#if defined(ARDUINO_ARCH_ESP32)
+  setupArp();
+#endif
 
   digitalWrite(ledPin, HIGH); // turn the LED on
   feedWatchdog();  //  watchdog timer feed
