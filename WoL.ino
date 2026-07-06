@@ -74,6 +74,9 @@ void handleNewMessage(TBMessage &msg) {
     bot.sendMessage(msg, "Checking external IP....");
     bot.sendMessage(msg, getExternalIP());
   }
+  else if (text == "/uptime") {
+    bot.sendMessage(msg, formatUptime());
+  }
   else if (text == "/ledon") {
     digitalWrite(ledPin, LOW); // turn the LED on
     bot.sendMessage(msg, "Led is ON");
@@ -137,6 +140,21 @@ void sendWOL() {
   WOL.sendMagicPacket(MAC_ADDR); // send WOL on default port (9)
   delay(300);
   digitalWrite(ledPin, HIGH);
+}
+
+String formatUptime() {
+  unsigned long totalSeconds = millis() / 1000;
+  unsigned long days = totalSeconds / 86400;
+  unsigned long hours = (totalSeconds % 86400) / 3600;
+  unsigned long minutes = (totalSeconds % 3600) / 60;
+  unsigned long seconds = totalSeconds % 60;
+
+  String result = "Uptime: ";
+  result += String(days) + "d ";
+  result += String(hours) + "h ";
+  result += String(minutes) + "m ";
+  result += String(seconds) + "s";
+  return result;
 }
 
 #if defined(ARDUINO_ARCH_ESP32)
