@@ -11,6 +11,7 @@
 #include "external_ip.h"
 #include "uptime.h"
 #include "ota.h"
+#include "watchdog.h"
 #include "secrets.h"
 #include "config.h"
 
