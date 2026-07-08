@@ -2,7 +2,7 @@
 
 > **Note:** This project was built by [Claude](https://claude.com/claude-code) (Anthropic's Claude Code), working iteratively with the project owner across design, implementation, review, and fixes.
 
-A Telegram bot running on an ESP8266, ESP32, or ESP32-C3 that remotely controls a PC over the network and through a physical relay wired to its power switch. Built for managing a completely remote/isolated machine where physical access isn't an option.
+A Telegram bot running on an ESP8266, ESP32, or ESP32-C3 that remotely controls a PC over the network and through a physical relay wired to its power switch or WOL packets. Built for managing a completely remote/isolated machine where physical access isn't an option.
 
 ## Features
 
