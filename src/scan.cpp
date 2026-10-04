@@ -8,7 +8,8 @@
 #include "watchdog.h"
 #include "config.h"
 
-static void batchedArpScan(int startOctet, int endOctet, std::function<void(const IPAddress&, const String&)> onFound) {
+// onFound returns true to keep scanning, false to stop early.
+static void batchedArpScan(int startOctet, int endOctet, std::function<bool(const IPAddress&, const String&)> onFound) {
   IPAddress myIP = WiFi.localIP();
 
   for (int batchStart = startOctet; batchStart <= endOctet; batchStart += SCAN_BATCH_SIZE) {
@@ -26,10 +27,10 @@ static void batchedArpScan(int startOctet, int endOctet, std::function<void(cons
     for (int octet = batchStart; octet <= batchEnd; octet++) {
       IPAddress targetIP(myIP[0], myIP[1], myIP[2], octet);
       String mac;
-      if (arpLookup(targetIP, mac)) {
-        onFound(targetIP, mac);
-      }
       feedWatchdog();
+      if (arpLookup(targetIP, mac) && !onFound(targetIP, mac)) {
+        return;
+      }
     }
   }
 }
@@ -41,6 +42,7 @@ String scanNetwork(int startOctet, int endOctet) {
   batchedArpScan(startOctet, endOctet, [&](const IPAddress &ip, const String &mac) {
     result += ip.toString() + " / " + mac + "\n";
     foundCount++;
+    return true;
   });
 
   if (foundCount == 0) {
@@ -54,14 +56,16 @@ bool findIPByMAC(const String &targetMac, String &ipOut) {
   upperTarget.toUpperCase();
   bool found = false;
 
-  batchedArpScan(1, 50, [&](const IPAddress &ip, const String &mac) {
-    if (found) return;
+  // Whole /24, since DHCP pools often sit above .50; stops at the first match.
+  batchedArpScan(1, 254, [&](const IPAddress &ip, const String &mac) {
     String upperMac = mac;
     upperMac.toUpperCase();
     if (upperMac == upperTarget) {
       ipOut = ip.toString();
       found = true;
+      return false;
     }
+    return true;
   });
 
   return found;

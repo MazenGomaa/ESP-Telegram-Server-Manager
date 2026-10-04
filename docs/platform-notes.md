@@ -1,0 +1,48 @@
+# Platform notes: bugs already found and fixed
+
+Each of these cost real debugging time. Don't reintroduce them.
+
+## `/ping` must not use `ESPping` on ESP32/C3
+
+`ESPping` crashes on modern arduino-esp32 cores with an lwIP assertion:
+`assert failed: sys_untimeout ... Required to lock TCPIP core functionality!`
+
+ESP32/C3 use ESP-IDF's native `ping_sock` API directly. ESP8266 still uses `ESPping` and is unaffected.
+
+## Every bot message is parsed as HTML
+
+`setFormattingStyle(AsyncTelegram2::HTML)` is set once in `telegram_bot.cpp`. Any literal `<`, `>` or `&` in a message makes Telegram **silently reject the whole message** — the user just gets no reply.
+
+- Literal text in the source must be written as `&lt;`, `&gt;`, `&amp;`.
+- User-supplied text echoed back must be validated (`core::isValidDeviceName`, `core::isValidMac`) or escaped (`core::htmlEscape`).
+- Check this in every new command that echoes anything the user typed.
+
+## ARP: both lwIP calls need the TCPIP core lock
+
+`arp.cpp` wraps **both** `etharp_request()` and `etharp_find_addr()` in `LOCK_TCPIP_CORE()`/`UNLOCK_TCPIP_CORE()`. A reference library (`esp32ARP`) only locks the request. The MAC bytes are copied into a local buffer *while the lock is still held*, because `etharp_find_addr()`'s output pointers reference lwIP's internal ARP table.
+
+## The boot-time message backlog is discarded on purpose
+
+Messages sent while the bot was offline are drained and dropped in `setupTelegramBot()`. Otherwise a stale command (a power toggle, say) runs automatically on every boot. AsyncTelegram2 polls asynchronously, so the drain waits for 5 continuous seconds of silence rather than stopping at the first empty poll.
+
+## Wi-Fi auto-reconnect is not trusted
+
+The core's auto-reconnect has version-dependent gaps. `loop()` checks `WiFi.status()` every 30 s and calls `WiFi.reconnect()` as a second line of defence.
+
+## A `ping.h` in `src/` breaks the ESP8266 build
+
+PlatformIO puts `src/` on the include path ahead of the SDK, so a local `ping.h` shadows the ESP8266 SDK's `<ping.h>`, which `ESPping` includes. The error is `'ping_option' does not name a type`. Avoid naming project headers after SDK headers.
+
+## Setup can outlast an 8-second watchdog
+
+Seen on the ESP32-C3 on 2026-10-04: the chip reset in a loop about 8 s after boot, with the task watchdog naming `loopTask`. `setup()` never fed the watchdog during the Wi-Fi wait, and `bot.begin()` (blocking TLS connect plus a reply wait of up to 10 s inside AsyncTelegram2) can't be fed at all. A slow Wi-Fi join plus a slow connect exceeded 8 s. Fixed by running `setup()` under a 60 s boot watchdog and switching to 8 s afterwards. Which call was the slow one was not pinned down; after the fix `bot.begin()` measured about 1 s on both boards.
+
+The same library call also runs when the bot reconnects at run time, under the 8 s watchdog. A slow reconnect there would cause a watchdog reset. This is not yet handled.
+
+## Plain HTTP can be hijacked by the ISP
+
+Seen on 2026-10-04 on a TE Data line: every plain-HTTP request got `307 Temporary Redirect` from a middlebox to an ISP notice page, so `/extip` (then plain HTTP to api.ipify.org) reported failure. HTTPS and UDP were unaffected. `/extip` now uses STUN. Don't add new features that depend on plain HTTP to the internet.
+
+## Power saving is deliberately not used
+
+The device is mains-powered and always on. Modem or CPU sleep would trade responsiveness for negligible savings.

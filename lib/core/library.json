@@ -1,0 +1,7 @@
+{
+  "name": "core",
+  "version": "1.0.0",
+  "description": "Board-independent logic. No Arduino headers, so it also builds for the native test environment.",
+  "frameworks": "*",
+  "platforms": "*"
+}

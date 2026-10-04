@@ -1,0 +1,109 @@
+#include <Arduino.h>
+
+#if defined(ESP8266)
+  #include <ESP8266WiFi.h>
+#elif defined(ARDUINO_ARCH_ESP32)
+  #include <WiFi.h>
+#else
+  #error "Unsupported board: this sketch supports ESP8266, ESP32 and ESP32-C3"
+#endif
+
+#include <WiFiUdp.h>
+#include <WakeOnLan.h>
+
+#include "secrets.h"
+#include "config.h"
+#include "globals.h"
+#include "watchdog.h"
+#include "telegram_bot.h"
+#include "ota.h"
+#include "commands.h"
+
+#if defined(ARDUINO_ARCH_ESP32)
+#include "arp.h"
+#endif
+
+unsigned long previousReset;
+unsigned long lastWifiCheck = 0;
+
+WiFiUDP UDP;
+WakeOnLan WOL(UDP);
+
+void setup() {
+  pinMode(ledPin, OUTPUT); // initialize digital ledPin as an output.
+  pinMode(HWpin, OUTPUT);
+  pinMode(PWpin, INPUT);
+  delay(10);
+  digitalWrite(ledPin, LOW); // initialize pin as off (active LOW)
+  digitalWrite(HWpin, HIGH);
+
+  initWatchdog();
+
+  Serial.begin(115200);         // Start the Serial communication to send messages to the computer
+
+  const char* ssid = SECRET_SSID;
+  const char* password = SECRET_PASS;
+  WiFi.begin(ssid, password);             // Connect to the network
+
+  delay(1200);
+
+  Serial.println();
+  Serial.print("Connecting to ");
+  Serial.print(ssid);
+
+  // Wait for the Wi-Fi to connect. The watchdog is fed so a slow join doesn't
+  // reset the chip; if there is still no connection after WIFI_BOOT_TIMEOUT,
+  // restart and try again from scratch.
+  unsigned long wifiWaitStart = millis();
+  while (WiFi.status() != WL_CONNECTED) {
+    if (millis() - wifiWaitStart > WIFI_BOOT_TIMEOUT) {
+      Serial.println(" no Wi-Fi, restarting");
+      ESP.restart();
+    }
+    delay(500);
+    feedWatchdog();
+    Serial.print('.');
+  }
+  Serial.println(" OK");
+  Serial.print("\nWiFi connected. IP address:\t");
+  Serial.println(WiFi.localIP());
+
+  WOL.calculateBroadcastAddress(WiFi.localIP(), WiFi.subnetMask());
+
+  feedWatchdog();
+  setupOTA();
+  setupTelegramBot();
+
+#if defined(ARDUINO_ARCH_ESP32)
+  setupArp();
+#endif
+
+  digitalWrite(ledPin, HIGH); // turn the LED on
+  armRunWatchdog();
+  Serial.println("Setup done");
+}
+
+void loop() {
+  handleOTA();
+
+  TBMessage msg;
+  if (bot.getNewMessage(msg)) {
+    handleNewMessage(msg);
+  }
+
+  if (millis() - lastWifiCheck > 30000) {
+    lastWifiCheck = millis();
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("WiFi disconnected, attempting reconnect...");
+      WiFi.reconnect();
+    }
+  }
+
+  if (millis() - previousReset > RESET_TIME) {
+    ESP.restart();
+  }
+
+  delay(10);
+
+  feedWatchdog();  // watchdog timer feed in main loop
+}

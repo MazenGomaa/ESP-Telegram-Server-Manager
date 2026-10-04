@@ -1,2 +1,5 @@
-secrets.h
+src/secrets.h
+legacy/WoL/secrets.h
+.pio/
+.vscode/
 .claude/settings.local.json

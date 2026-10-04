@@ -7,7 +7,7 @@
 #include "commands.h"
 #include "telegram_bot.h"
 #include "send_wol.h"
-#include "ping.h"
+#include "pc_ping.h"
 #include "external_ip.h"
 #include "uptime.h"
 #include "ota.h"
@@ -19,6 +19,12 @@
 #include "devices.h"
 #include "arp.h"
 #include "scan.h"
+
+#include "core/text.h"
+
+static String htmlEscape(const String &in) {
+  return String(core::htmlEscape(in.c_str()).c_str());
+}
 #endif
 
 void handleNewMessage(TBMessage &msg) {
@@ -88,17 +94,12 @@ void handleNewMessage(TBMessage &msg) {
   else if (text == "/scan" || text.startsWith("/scan ")) {
     int startOctet = 1;
     int endOctet = 50;
-    if (text.length() > 6) {
-      String args = text.substring(6);
-      args.trim();
-      int spaceIdx = args.indexOf(' ');
-      if (spaceIdx > 0) {
-        startOctet = args.substring(0, spaceIdx).toInt();
-        endOctet = args.substring(spaceIdx + 1).toInt();
-      }
+    if (!core::parseScanRange(text.substring(5).c_str(), startOctet, endOctet)) {
+      bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
+    } else {
+      bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
+      bot.sendMessage(msg, scanNetwork(startOctet, endOctet));
     }
-    bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
-    bot.sendMessage(msg, scanNetwork(startOctet, endOctet));
   }
   else if (text == "/add" || text.startsWith("/add ")) {
     String args = text.substring(5);
@@ -111,29 +112,42 @@ void handleNewMessage(TBMessage &msg) {
       String target = args.substring(spaceIdx + 1);
       target.trim();
 
-      if (name.indexOf('<') >= 0 || name.indexOf('>') >= 0 || name.indexOf('&') >= 0) {
+      if (!core::isValidDeviceName(name.c_str())) {
         bot.sendMessage(msg, "Device names can't contain &lt; &gt; or &amp; characters.");
       } else if (target.indexOf(':') >= 0) {
-        bot.sendMessage(msg, "Scanning for device with MAC " + target + "...");
-        String foundIp;
-        if (findIPByMAC(target, foundIp)) {
-          saveDevice(name, foundIp, target);
-          bot.sendMessage(msg, "Added " + name + ": " + foundIp + " / " + target);
+        target.toUpperCase();
+        if (!core::isValidMac(target.c_str())) {
+          bot.sendMessage(msg, "Invalid MAC address. Expected format: AA:BB:CC:DD:EE:FF");
         } else {
-          bot.sendMessage(msg, "Could not find a device with that MAC address.");
+          bot.sendMessage(msg, "Scanning for device with MAC " + target + "...");
+          String foundIp;
+          if (findIPByMAC(target, foundIp)) {
+            if (saveDevice(name, foundIp, target)) {
+              bot.sendMessage(msg, "Added " + name + ": " + foundIp + " / " + target);
+            } else {
+              bot.sendMessage(msg, "Device list is full (" + String(MAX_DEVICES) + " max). Use /remove to free a slot.");
+            }
+          } else {
+            bot.sendMessage(msg, "Could not find a device with that MAC address.");
+          }
         }
       } else if (target.indexOf('.') >= 0) {
         IPAddress ip;
         if (!ip.fromString(target)) {
           bot.sendMessage(msg, "Invalid IP address.");
         } else {
+          // Use the parsed address from here on, never the raw user text.
+          target = ip.toString();
           arpSendRequest(ip);
           delay(300);
           feedWatchdog();
           String mac;
           if (arpLookup(ip, mac)) {
-            saveDevice(name, target, mac);
-            bot.sendMessage(msg, "Added " + name + ": " + target + " / " + mac);
+            if (saveDevice(name, target, mac)) {
+              bot.sendMessage(msg, "Added " + name + ": " + target + " / " + mac);
+            } else {
+              bot.sendMessage(msg, "Device list is full (" + String(MAX_DEVICES) + " max). Use /remove to free a slot.");
+            }
           } else {
             bot.sendMessage(msg, "Could not resolve MAC address for that IP.");
           }
@@ -154,7 +168,7 @@ void handleNewMessage(TBMessage &msg) {
     } else if (removeDevice(name)) {
       bot.sendMessage(msg, "Removed device: " + name);
     } else {
-      bot.sendMessage(msg, "No saved device named '" + name + "'.");
+      bot.sendMessage(msg, "No saved device named '" + htmlEscape(name) + "'.");
     }
   }
   else if (text == "/select" || text.startsWith("/select ")) {
@@ -165,7 +179,7 @@ void handleNewMessage(TBMessage &msg) {
     } else if (selectDevice(name)) {
       bot.sendMessage(msg, "Selected device: " + name);
     } else {
-      bot.sendMessage(msg, "No saved device named '" + name + "'.");
+      bot.sendMessage(msg, "No saved device named '" + htmlEscape(name) + "'.");
     }
   }
 #endif

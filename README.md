@@ -30,13 +30,31 @@ Board detection and per-board differences (pin assignments, watchdog API, TLS ro
 
 ## Setup
 
-1. Install the required libraries in your Arduino environment: `AsyncTelegram2`, `WakeOnLan`, `ESPping` (used on ESP8266 only), plus the ESP8266 or ESP32 Arduino board package. (`ArduinoOTA` and `Preferences` are bundled with the board packages — nothing extra to install for those.)
-2. Copy `secrets.h.example` to `secrets.h` and fill in your Wi-Fi credentials, Telegram bot token, your Telegram user ID, the target PC's MAC address, and its IP address.
-3. Wire `ledPin`, `HWpin`, and `PWpin` per the pinout table below for whichever board you're flashing.
-4. Compile and flash `WoL.ino` with the Arduino IDE or `arduino-cli`, targeting your board's FQBN.
-5. Watch the Serial monitor (115200 baud) to confirm Wi-Fi connects and the bot sends "Bot is alive!" to your Telegram user ID.
+This is a [PlatformIO](https://platformio.org/) project. Libraries and board packages are declared in `platformio.ini` and downloaded automatically on the first build — nothing to install by hand.
 
-`secrets.h` is gitignored and must never be committed.
+1. Install PlatformIO (the VS Code extension, or PlatformIO Core for the `pio` command line).
+2. Copy `src/secrets.h.example` to `src/secrets.h` and fill in your Wi-Fi credentials, Telegram bot token, your Telegram user ID, the target PC's MAC address, and its IP address.
+3. Wire `ledPin`, `HWpin`, and `PWpin` per the pinout table below for whichever board you're flashing.
+4. Build and flash the environment for your board — `esp32c3`, `esp32`, or `esp8266`:
+   ```
+   pio run -e esp32c3 -t upload
+   ```
+   If your exact dev board differs from the default for that environment, change its `board =` line in `platformio.ini`. Boards whose only serial port is the chip's native USB (such as the ESP32-C3 Super Mini) also need the commented-out `build_flags` there enabled for Serial output.
+5. Watch the Serial monitor (`pio device monitor`, 115200 baud) to confirm Wi-Fi connects and the bot sends "Bot is alive!" to your Telegram user ID.
+
+`src/secrets.h` is gitignored and must never be committed.
+
+The ESP32 and ESP32-C3 builds use a larger app partition (`min_spiffs.csv`, 4 MB flash assumed). A board that was previously flashed with the default partition table must be flashed once over USB before OTA updates will work with this firmware.
+
+### Project layout
+
+| Path | Contents |
+|---|---|
+| `src/` | The firmware |
+| `lib/core/` | Board-independent logic, shared by the firmware and the tests |
+| `test/` | Unit tests that run on your PC: `pio test -e native` |
+| `legacy/WoL/` | The original Arduino IDE sketch, kept for reference and no longer developed |
+| `docs/` | Architecture, platform notes and build details |
 
 ## Pinout
 
@@ -67,8 +85,8 @@ ESP32-C3's GPIO2 is a boot-strapping pin, so its pinout can't simply mirror the 
 
 This replaces the old single hardcoded target device with a named registry of network devices, so you can track more than one machine and recover from DHCP IP drift without reflashing. Storage is in flash (NVS), so it survives reboots; capped at 10 saved devices.
 
-- **`/scan [start] [end]`** — scans a range of addresses on the ESP's own subnet via ARP requests (fast, and finds devices that don't respond to ping). With no arguments, scans `.1`–`.50`. Replies with a list of discovered `IP / MAC` pairs. Nothing is saved automatically — scan results are shown once and then discarded.
-- **`/add <name> <ip-or-mac>`** — saves a device under a name you choose. Give it either an IP (e.g. `/add livingroom-pc 192.168.1.42`) — the ESP sends one ARP request to resolve its MAC — or a MAC address (e.g. `/add livingroom-pc AA:BB:CC:DD:EE:FF`) — the ESP scans the subnet to find which device currently has that MAC and recovers its IP. Device names can't contain `<`, `>`, or `&` characters (these have special meaning in the bot's message formatting).
+- **`/scan [start] [end]`** — scans a range of addresses on the ESP's own subnet via ARP requests (fast, and finds devices that don't respond to ping). With no arguments, scans `.1`–`.50`; both values must be between 1 and 254. Replies with a list of discovered `IP / MAC` pairs. Nothing is saved automatically — scan results are shown once and then discarded.
+- **`/add <name> <ip-or-mac>`** — saves a device under a name you choose. Give it either an IP (e.g. `/add livingroom-pc 192.168.1.42`) — the ESP sends one ARP request to resolve its MAC — or a MAC address (e.g. `/add livingroom-pc AA:BB:CC:DD:EE:FF`) — the ESP scans the whole subnet (`.1`–`.254`, up to about 10 seconds) to find which device currently has that MAC and recovers its IP. Device names can't contain `<`, `>`, or `&` characters (these have special meaning in the bot's message formatting).
 - **`/devices`** — lists every saved device (name, IP, MAC), and marks which one is currently selected.
 - **`/remove <name>`** — deletes a saved device.
 - **`/select <name>`** — sets which saved device `/wol` and `/ping` act on.
@@ -78,10 +96,10 @@ This replaces the old single hardcoded target device with a named registry of ne
 ### ESP controls
 
 - **`/ledon`** / **`/ledoff`** — toggle the ESP's onboard LED.
-- **`/ota`** — opens a 5-minute window during which the device accepts an OTA firmware update from the Arduino IDE (network port) or `arduino-cli`. Replies with the device's current IP. No password is required, so only trigger this on a network you trust during that window. You'll get a Telegram message when the update starts, and another when it completes or fails.
+- **`/ota`** — opens a 5-minute window during which the device accepts an OTA firmware update (`pio run -e <env> -t upload --upload-port <device-ip>`). Replies with the device's current IP. No password is required, so only trigger this on a network you trust during that window. You'll get a Telegram message when the update starts, and another when it completes or fails.
 
 ## Notes
 
-- There's no automated test suite — this is a multi-file Arduino sketch, verified manually on real hardware.
+- Board-independent logic has unit tests (`pio test -e native`). Everything that touches hardware or the network is verified manually on real boards.
 - On boot, any Telegram messages sent while the bot was offline are discarded rather than executed, so a queued command from before a restart won't fire unexpectedly.
 - WiFi reconnection is actively monitored (checked every 30 seconds) as defense-in-depth against known gaps in the platform's built-in auto-reconnect behavior.
