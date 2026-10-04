@@ -41,6 +41,27 @@ static void test_isValidDeviceName() {
   TEST_ASSERT_FALSE(core::isValidDeviceName("a<b"));
   TEST_ASSERT_FALSE(core::isValidDeviceName("a>b"));
   TEST_ASSERT_FALSE(core::isValidDeviceName("a&b"));
+  // a bare number always means a channel, so it can't be a device name
+  TEST_ASSERT_FALSE(core::isValidDeviceName("3"));
+  TEST_ASSERT_FALSE(core::isValidDeviceName("42"));
+  TEST_ASSERT_TRUE(core::isValidDeviceName("pc3"));
+  TEST_ASSERT_TRUE(core::isValidDeviceName("3pc"));
+}
+
+static void test_splitWords() {
+  TEST_ASSERT_EQUAL(0, (int)core::splitWords("").size());
+  TEST_ASSERT_EQUAL(0, (int)core::splitWords("   \t ").size());
+
+  std::vector<std::string> w = core::splitWords("/chset  3 mode\tlatch ");
+  TEST_ASSERT_EQUAL(4, (int)w.size());
+  TEST_ASSERT_EQUAL_STRING("/chset", w[0].c_str());
+  TEST_ASSERT_EQUAL_STRING("3", w[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("mode", w[2].c_str());
+  TEST_ASSERT_EQUAL_STRING("latch", w[3].c_str());
+
+  w = core::splitWords("/wol");
+  TEST_ASSERT_EQUAL(1, (int)w.size());
+  TEST_ASSERT_EQUAL_STRING("/wol", w[0].c_str());
 }
 
 static void test_parseScanRange_keeps_defaults_without_two_arguments() {
@@ -95,6 +116,7 @@ int main(int, char **) {
   RUN_TEST(test_isValidMac_accepts_well_formed);
   RUN_TEST(test_isValidMac_rejects_malformed);
   RUN_TEST(test_isValidDeviceName);
+  RUN_TEST(test_splitWords);
   RUN_TEST(test_parseScanRange_keeps_defaults_without_two_arguments);
   RUN_TEST(test_parseScanRange_parses_two_arguments);
   RUN_TEST(test_parseScanRange_rejects_out_of_range);

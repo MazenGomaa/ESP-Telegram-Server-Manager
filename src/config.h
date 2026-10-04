@@ -4,15 +4,21 @@
 
 // Non-secret, per-board configuration: pin assignments and timing constants.
 //
-// ESP32-C3's GPIO2 is a boot-strapping pin, so it can't reuse the ESP8266
-// pinout as-is. Pin roles below are chosen to avoid strapping/input-only
-// pins on each board; physical wiring must match this table per board:
+// ESP32 and ESP32-C3 have five power channels. Channel numbers are fixed; a
+// pin the board doesn't have is -1 and that half of the channel is absent.
 //
-//   Role   | ESP8266 | ESP32 | ESP32-C3
-//   -------|---------|-------|----------
-//   ledPin |    2    |   2   |    8
-//   HWpin  |    5    |   5   |    4
-//   PWpin  |    4    |  18   |    5
+//   Channel | ESP32 relay | ESP32 sense | C3 relay | C3 sense
+//   --------|-------------|-------------|----------|---------
+//      1    |     23      |     33      |    4     |    20
+//      2    |     22      |     25      |    3     |    10
+//      3    |     21      |     26      |    1     |    -
+//      4    |     19      |     27      |    0     |    -
+//      5    |     18      |     14      |    -     |    7
+//
+// C3: GPIO9, GPIO8 and GPIO21 are deliberately unused for channels (boot
+// strapping pins / boot-log pin). GPIO8 remains the status LED.
+//
+// ESP8266 has a single relay (HWpin) and a single sense line (PWpin).
 
 #if defined(ESP8266)
   #define ledPin 2
@@ -20,14 +26,41 @@
   #define PWpin  4
 #elif defined(CONFIG_IDF_TARGET_ESP32C3)
   #define ledPin 8
-  #define HWpin  4
-  #define PWpin  5
+  const int8_t RELAY_PINS[5] = {4, 3, 1, 0, -1};
+  const int8_t SENSE_PINS[5] = {20, 10, -1, -1, 7};
 #elif defined(ARDUINO_ARCH_ESP32)
   #define ledPin 2
-  #define HWpin  5
-  #define PWpin  18
+  const int8_t RELAY_PINS[5] = {23, 22, 21, 19, 18};
+  const int8_t SENSE_PINS[5] = {33, 25, 26, 27, 14};
 #else
-  #error "Unsupported board: define ledPin, HWpin, PWpin for this target in config.h"
+  #error "Unsupported board: add its pins to config.h"
+#endif
+
+// How each channel is wired (ESP32 / ESP32-C3). This describes the hardware,
+// so it is fixed at compile time: edit it for a new board revision and
+// reflash. Entries are channels 1 to 5, in order.
+//
+//   WIRING_SUPPLY  the relay switches the machine's supply. /on and /off set
+//                  it and it stays; the state is saved and restored at boot.
+//   WIRING_BUTTON  the relay is across the machine's power button. /on and
+//                  /off press it only if the sense line shows it is needed.
+//
+//   ACTIVE_LOW / ACTIVE_HIGH
+//                  relay: the GPIO level that energises the relay.
+//                  sense: the GPIO level that means "powered on".
+//
+//   SUPPLY_NC      true if a supply load is on the relay's normally-closed
+//                  contact (idle relay = load ON). Ignored for buttons.
+#define WIRING_SUPPLY 0
+#define WIRING_BUTTON 1
+#define ACTIVE_LOW    0
+#define ACTIVE_HIGH   1
+
+#if defined(ARDUINO_ARCH_ESP32)
+const uint8_t CHANNEL_WIRING[5] = {WIRING_SUPPLY, WIRING_SUPPLY, WIRING_SUPPLY, WIRING_BUTTON, WIRING_BUTTON};
+const uint8_t RELAY_ACTIVE[5]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const uint8_t SENSE_ACTIVE[5]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const bool    SUPPLY_NC[5]      = {false, false, false, false, false};
 #endif
 
 const unsigned long BOT_MTBS = 3000;        // mean time between scan messages

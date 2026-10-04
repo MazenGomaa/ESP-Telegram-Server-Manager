@@ -63,15 +63,18 @@ bool removeDevice(const String &name) {
     String nextName = prefs.getString(("dev" + String(i + 1) + "_name").c_str(), "");
     String nextIp = prefs.getString(("dev" + String(i + 1) + "_ip").c_str(), "");
     String nextMac = prefs.getString(("dev" + String(i + 1) + "_mac").c_str(), "");
+    int nextCh = prefs.getInt(("dev" + String(i + 1) + "_ch").c_str(), 0);
     prefs.putString(("dev" + String(i) + "_name").c_str(), nextName);
     prefs.putString(("dev" + String(i) + "_ip").c_str(), nextIp);
     prefs.putString(("dev" + String(i) + "_mac").c_str(), nextMac);
+    prefs.putInt(("dev" + String(i) + "_ch").c_str(), nextCh);
   }
 
   int lastSlot = count - 1;
   prefs.remove(("dev" + String(lastSlot) + "_name").c_str());
   prefs.remove(("dev" + String(lastSlot) + "_ip").c_str());
   prefs.remove(("dev" + String(lastSlot) + "_mac").c_str());
+  prefs.remove(("dev" + String(lastSlot) + "_ch").c_str());
 
   prefs.putInt("count", count - 1);
 
@@ -162,12 +165,81 @@ String listDevices() {
     String name = prefs.getString(("dev" + String(i) + "_name").c_str(), "");
     String ip = prefs.getString(("dev" + String(i) + "_ip").c_str(), "");
     String mac = prefs.getString(("dev" + String(i) + "_mac").c_str(), "");
+    int ch = prefs.getInt(("dev" + String(i) + "_ch").c_str(), 0);
     result += name;
     if (name == selected) result += " (selected)";
-    result += ": " + ip + " / " + mac + "\n";
+    result += ": " + (ip == "" ? String("IP unknown") : ip) + " / " + mac;
+    result += ch > 0 ? " [channel " + String(ch) + "]" : String(" [no channel]");
+    result += "\n";
   }
   prefs.end();
   return result;
+}
+
+// Slot index of the named device, or -1. prefs must already be open.
+static int findSlot(const String &name) {
+  int count = prefs.getInt("count", 0);
+  for (int i = 0; i < count; i++) {
+    if (prefs.getString(("dev" + String(i) + "_name").c_str(), "") == name) return i;
+  }
+  return -1;
+}
+
+bool deviceExists(const String &name) {
+  prefs.begin("devices", true);
+  bool exists = findSlot(name) >= 0;
+  prefs.end();
+  return exists;
+}
+
+BindResult bindDevice(const String &name, int channel, String &takenByOut) {
+  prefs.begin("devices", false);
+  int slot = findSlot(name);
+  if (slot < 0) {
+    prefs.end();
+    return BIND_NO_DEVICE;
+  }
+  int count = prefs.getInt("count", 0);
+  for (int i = 0; i < count; i++) {
+    if (i != slot && prefs.getInt(("dev" + String(i) + "_ch").c_str(), 0) == channel) {
+      takenByOut = prefs.getString(("dev" + String(i) + "_name").c_str(), "");
+      prefs.end();
+      return BIND_CHANNEL_TAKEN;
+    }
+  }
+  prefs.putInt(("dev" + String(slot) + "_ch").c_str(), channel);
+  prefs.end();
+  return BIND_OK;
+}
+
+bool unbindDevice(const String &name) {
+  prefs.begin("devices", false);
+  int slot = findSlot(name);
+  if (slot >= 0) prefs.putInt(("dev" + String(slot) + "_ch").c_str(), 0);
+  prefs.end();
+  return slot >= 0;
+}
+
+int getDeviceChannel(const String &name) {
+  prefs.begin("devices", true);
+  int slot = findSlot(name);
+  int ch = slot < 0 ? -1 : prefs.getInt(("dev" + String(slot) + "_ch").c_str(), 0);
+  prefs.end();
+  return ch;
+}
+
+String getChannelDeviceName(int channel) {
+  prefs.begin("devices", true);
+  int count = prefs.getInt("count", 0);
+  String name = "";
+  for (int i = 0; i < count; i++) {
+    if (prefs.getInt(("dev" + String(i) + "_ch").c_str(), 0) == channel) {
+      name = prefs.getString(("dev" + String(i) + "_name").c_str(), "");
+      break;
+    }
+  }
+  prefs.end();
+  return name;
 }
 
 #endif

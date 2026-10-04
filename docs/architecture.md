@@ -42,15 +42,26 @@ Every `.cpp` carries its own complete includes.
 | `devices.*` | ESP32/C3. NVS device registry. Slot-indexed keys (`dev0_name`, `dev0_ip`, …) because **NVS keys are capped at 15 characters**. |
 | `arp.*` | ESP32/C3. MAC↔IP via lwIP `etharp_request`/`etharp_find_addr`. See [platform-notes.md](platform-notes.md) for the locking rule. |
 | `scan.*` | ESP32/C3. Batched ARP sweep (`SCAN_BATCH_SIZE` per batch, since lwIP's ARP table is small). `scanNetwork()` and `findIPByMAC()` share `batchedArpScan()`. |
+| `channels_hw.*` | ESP32/C3. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore` (one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`). All behaviour is in `lib/core/core/channels`. |
 | `commands.*` | `handleNewMessage()`: the command dispatch chain and `/start` help text. |
+
+## Power channels (ESP32/C3)
+
+- **`core::Channels` decides everything**: what `/on`, `/off`, `/off -f` and `/tog` do on a button vs a supply channel, the cooldown, and what to restore at boot. It is fully covered by `test/test_channels`. Change behaviour there, with a test, never in `channels_hw.cpp` or `commands.cpp`.
+- **`setupChannels()` is the first call in `setup()`**, before the watchdog, Serial or Wi-Fi, so relay pins reach their correct level as early as possible after a reset.
+- **Wiring is compile-time.** `config.h` holds the pin arrays (`-1` = that half of the channel is absent) and, per channel, `CHANNEL_WIRING`, `RELAY_ACTIVE`, `SENSE_ACTIVE` and `SUPPLY_NC`. There are no run-time channel settings. Channel numbers are never renumbered.
+- **State belongs to the channel, not to a device.** The device registry only stores which channel a name is bound to (`devN_ch`). Removing or unbinding a device must never move a relay.
+- **Targets:** an explicit target (channel number or bound device name) always wins. Without one, `/on`, `/off` and `/tog` use the selected device's channel, and refuse if there is no selection or it has no channel. `/off -f` always requires an explicit target. A bare `/pwstat` lists all channels.
+- ESP8266 has none of this: it keeps `HWpin`/`PWpin` and the old `/hwtog` and `/pwstat` in an `#else` branch of the dispatch chain.
 
 ## Conventions that span files
 
 - **One loop, one watchdog.** Everything runs synchronously on `loop()` under an 8-second watchdog. A command handler blocks the loop while it runs, so any wait that could approach 8 s must have a deadline and call `feedWatchdog()` inside its loop. See `pc_ping.cpp`, `external_ip.cpp`, `scan.cpp` and the backlog flush in `telegram_bot.cpp` for the pattern.
 - **Boot runs under a longer watchdog.** `initWatchdog()` arms `WDT_BOOT_TIMEOUT_S` (60 s) because `bot.begin()` is a blocking TLS connect that can't be fed from outside; `armRunWatchdog()` at the end of `setup()` tightens it to `WDT_RUN_TIMEOUT_S` (8 s). The Wi-Fi wait feeds the watchdog and restarts the chip after `WIFI_BOOT_TIMEOUT` with no connection. ESP8266's watchdog period is fixed, so these two timeouts apply to ESP32/C3 only.
 - **Self-restart every 10 hours** (`RESET_TIME` in `config.h`). Anything that must survive lives in NVS. RAM-only state (the OTA window, scan results) is expected to be lost.
-- **Command dispatch** is one `if`/`else if` chain on exact string equality. Commands with arguments use `text == "/cmd" || text.startsWith("/cmd ")`. The ESP32-only commands sit in an `#if` block in the *middle* of the chain, so the branches around it must stay valid on both platforms. Adding a command touches three places: the chain, the `/start` help text (which has its own matching `#if`), and `README.md`.
-- **Pin polarity:** `ledPin` is active LOW. `HWpin` idles HIGH and is pulsed LOW. `PWpin` reads LOW when the machine is **on**.
+- **Command dispatch** is one `if`/`else if` chain. Commands without arguments match the whole text exactly; commands with arguments match the first word (`cmd`) and read `args` from `core::splitWords()`. The ESP32-only commands sit in an `#if`/`#else` block in the *middle* of the chain, so the branches around it must stay valid on both platforms. Adding a command touches three places: the chain, the `/start` help text (which has its own matching `#if`), and `README.md`.
+- **Long replies go through `sendLong()`**, which splits on line boundaries below Telegram's 4096-character limit.
+- **Pin polarity:** `ledPin` is active LOW. On ESP32/C3, relay and sense polarity are per-channel constants in `config.h` (currently all active LOW: relays idle HIGH, sense reads LOW when the machine is **on**).
 - **`config.h` checks `CONFIG_IDF_TARGET_ESP32C3` before `ARDUINO_ARCH_ESP32`.** The C3 defines both, so order matters.
 - **Scanning assumes a /24** and varies only the last octet. `/scan` defaults to `.1`–`.50`. `findIPByMAC()` sweeps `.1`–`.254` and stops at the first match (worst case about 10 s, watchdog fed).
 - **Strings cross the `lib/core` boundary as `std::string`.** Convert at the call site: `core::fn(arduinoString.c_str())` in, `String(result.c_str())` out.

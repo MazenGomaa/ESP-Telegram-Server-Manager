@@ -32,7 +32,20 @@ bool isValidMac(const std::string &mac) {
 }
 
 bool isValidDeviceName(const std::string &name) {
-  return !name.empty() && name.find_first_of("<>&") == std::string::npos;
+  if (name.empty() || name.find_first_of("<>&") != std::string::npos) return false;
+  return name.find_first_not_of("0123456789") != std::string::npos;
+}
+
+std::vector<std::string> splitWords(const std::string &text) {
+  std::vector<std::string> words;
+  const char *ws = " \t\r\n";
+  size_t pos = text.find_first_not_of(ws);
+  while (pos != std::string::npos) {
+    size_t end = text.find_first_of(ws, pos);
+    words.push_back(text.substr(pos, end == std::string::npos ? std::string::npos : end - pos));
+    pos = end == std::string::npos ? end : text.find_first_not_of(ws, end);
+  }
+  return words;
 }
 
 static std::string trimmed(const std::string &s) {

@@ -67,39 +67,46 @@ board doesn't have is simply absent for that channel.
 
 ## 3. Channel model
 
-Channels are first-class and addressable by number. All settings and state
-belong to the **channel**, never to a device.
+*(Simplified by the owner 2026-10-05. The earlier design had run-time
+settings via `/chset` and a per-channel pulse/latch mode; both are gone.)*
 
-Per-channel settings, stored in NVS, changed with `/chset <1-5> <setting> <value>`:
+Channels are first-class and addressable by number. How a channel is wired is
+a property of the hardware, so it is **fixed at compile time in `config.h`**
+and changed by editing that file and reflashing:
 
-| Setting | Values | Default |
+| `config.h` array | Values | Meaning |
 |---|---|---|
-| `mode` | `pulse`, `latch` | `pulse` |
-| `relay` | `low`, `high`, `none` | `low`; `none` where the board has no pin |
-| `sense` | `low`, `high`, `none` | `low`; `none` where the board has no pin |
-| `nc` | `on`, `off` | `off` |
+| `CHANNEL_WIRING` | `WIRING_SUPPLY`, `WIRING_BUTTON` | relay switches the supply / relay is across the power button |
+| `RELAY_ACTIVE` | `ACTIVE_LOW`, `ACTIVE_HIGH` | GPIO level that energises the relay |
+| `SENSE_ACTIVE` | `ACTIVE_LOW`, `ACTIVE_HIGH` | GPIO level that means "powered on" (`ACTIVE_HIGH` uses the pull-down) |
+| `SUPPLY_NC` | `true`, `false` | supply load is on the normally-closed contact: idle relay = ON |
+| `RELAY_PINS`, `SENSE_PINS` | GPIO or `-1` | `-1` = that half of the channel is absent |
 
-- `relay low|high` is the GPIO level that energises the relay.
-- `sense low|high` is the GPIO level that means "powered on". `high` uses the
-  internal pull-down instead of the pull-up.
-- `nc on` is for latching loads wired through the normally-closed contact:
-  relay de-energised = load ON, so a reset does not cut power.
-- A setting cannot be enabled for a pin the board does not have.
-- Latched state is stored in NVS and restored first thing at boot.
+Current hardware: channels 1-3 are supply relays, channels 4-5 are button
+relays, everything active-low, no NC wiring.
+
+The only run-time state is whether each **supply** relay is energised. It is
+saved in NVS (`en1`..`en5`, namespace `channels`) and restored first thing at
+boot. A button relay is never energised at boot.
 
 ## 4. Commands
 
 Targets are a channel number (`3`) or the name of a device bound to a channel.
 
+| Command | Button channel | Supply channel |
+|---|---|---|
+| `/on [target]`, `/off [target]` | press only if the sense line shows the machine is not already in that state; refused without a sense line | set the relay and keep it |
+| `/off -f <target>` | hold the button 5 s (watchdog fed); skipped if the sense line already reads off | same as `/off` |
+| `/tog [target]` | press the button, whatever the state | flip the relay |
+
 | Command | Behaviour |
 |---|---|
-| `/hwtog <target>` | pulse mode: short press. latch mode: flip. |
-| `/on <target>`, `/off <target>` | latch mode: set. pulse mode: press only if the sense line shows the machine is not already in that state; reply "power button pressed", no claim about the outcome. |
-| `/forceoff <target>` | pulse mode: 5 s hold (watchdog fed). latch mode: same as `/off`. |
-| `/pwstat [target]` | one channel, or all five with bound device, mode and state. |
-| `/chset <1-5> <setting> <value>` | change a setting; reply shows the full resulting configuration and current pin state. |
+| `/pwstat [target]` | one channel, or all five with bound device, wiring and state. |
 | `/bind <name> <1-5>`, `/unbind <name>` | attach / detach a device name to a channel. |
 | `/version` | build date and board. |
+
+Removed: `/hwtog` (now `/tog`), `/forceoff` (now `/off -f`), `/chset`.
+ESP8266 keeps its old `/hwtog` and `/pwstat`.
 
 Existing commands (`/wol`, `/ping`, `/scan`, `/add`, `/devices`, `/remove`,
 `/select`, `/extip`, `/uptime`, `/ota`, `/ledon`, `/ledoff`, `/alive`,
@@ -109,15 +116,15 @@ Existing commands (`/wol`, `/ping`, `/scan`, `/add`, `/devices`, `/remove`,
 
 | # | Decision |
 |---|---|
-| D1 | **Power commands need an explicit target.** `/hwtog`, `/on`, `/off`, `/forceoff` never fall back to the selected device. `/select` only affects `/wol` and `/ping`. Every reply names the channel (and device, if bound) it acted on. |
+| D1 | **An explicit target always wins; without one, `/on`, `/off` and `/tog` act on the selected device's channel.** If nothing is selected, or the selected device has no channel bound, the command does nothing and says why; it never guesses a channel. **`/off -f` always needs an explicit target** (it is a hard power cut). A bare `/pwstat` lists all five channels and marks the selected device. Every reply names the channel (and device, if bound) it acted on. *(Revised by the owner 2026-10-05: originally no power command fell back to the selection.)* |
 | D2 | **Channels work without a device.** Binding a device is only a name. Purely numeric device names are rejected so `3` is never ambiguous. |
 | D3 | **`/add <name> <mac>` saves even if the scan finds nothing** (IP left empty), so a machine that is off can still be registered for `/wol`. `/ping` on a device with no IP says so. |
-| D4 | **`/off` in pulse mode is a request, not a guarantee.** No fixed 3 s wait-then-report. `/forceoff` exists for hung machines. |
-| D5 | **Settings changes never switch a load.** On a latch channel a settings change leaves the pin level alone and re-derives what that level means (so after `nc on` or a polarity change, the reported on/off state may flip while the relay does not move). A change that would have to release an energised relay (`mode pulse`, `relay none`) is refused until the relay is switched off. In pulse mode the relay is always idle and idle follows the new polarity. Every `/chset` reply states the resulting configuration and state. *(Revised 2026-10-04 while implementing: the earlier wording, "logical state preserved and pin recalculated", would have moved the relay.)* |
+| D4 | **`/off` on a button channel is a request, not a guarantee.** No fixed 3 s wait-then-report. `/off -f` exists for hung machines. |
+| D5 | ~~Settings changes never switch a load.~~ **Obsolete 2026-10-05:** channel settings are compile-time, so there are no run-time settings changes. |
 | D6 | **Per-channel cooldown of 5 s** between relay actions; a second command inside it is refused with a message. |
 | D7 | **Removing or unbinding a device never moves a relay.** A channel can be bound to at most one device; binding an occupied channel is refused. |
-| D8 | **Missing half of a channel:** no relay → power commands refuse. No sense in pulse mode → `/on` and `/off` refuse and point to `/hwtog`; `/pwstat` says "no sense line". No sense in latch mode → `/pwstat` reports the commanded relay state, labelled as such. |
-| D9 | **Latch mode reports both facts** when they exist: commanded relay state and what the sense line reads. |
+| D8 | **Missing half of a channel:** no relay → power commands refuse. Button channel with no sense → `/on` and `/off` refuse and point to `/tog`; `/pwstat` says "state unknown". Supply channel with no sense → `/pwstat` reports the relay state only. |
+| D9 | **Supply channels report both facts** when they exist: the relay state and what the sense line reads. |
 | D10 | ~~OTA requires a password.~~ **Dropped by the owner 2026-10-04:** OTA stays without a password. The window can only be opened through the bot, which is locked to one chat. |
 | D11 | **Relay state across resets:** latched relays are restored as the first thing at boot. Loads that must not blip are wired through the normally-closed contact (`nc on`). ESP32 pin hold is to be tried on hardware as an extra. |
 
