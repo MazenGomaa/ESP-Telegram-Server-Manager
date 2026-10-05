@@ -35,20 +35,21 @@ static void batchedArpScan(int startOctet, int endOctet, std::function<bool(cons
   }
 }
 
-String scanNetwork(int startOctet, int endOctet) {
-  String result = "";
-  int foundCount = 0;
+static std::vector<ScanEntry> lastResults;
+
+const std::vector<ScanEntry> &scanNetwork(int startOctet, int endOctet) {
+  lastResults.clear();
 
   batchedArpScan(startOctet, endOctet, [&](const IPAddress &ip, const String &mac) {
-    result += ip.toString() + " / " + mac + "\n";
-    foundCount++;
+    lastResults.push_back({ip, mac});
     return true;
   });
 
-  if (foundCount == 0) {
-    return "No devices found.";
-  }
-  return result;
+  return lastResults;
+}
+
+const std::vector<ScanEntry> &lastScan() {
+  return lastResults;
 }
 
 bool findIPByMAC(const String &targetMac, String &ipOut) {

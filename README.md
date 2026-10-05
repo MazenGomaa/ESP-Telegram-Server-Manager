@@ -13,10 +13,10 @@ Only one authorized Telegram user ID can issue commands:
 - `/ping` — check whether a machine responds on the network
 - **Device registry (ESP32 / ESP32-C3):** named devices persisted in flash — `/scan`, `/add`, `/devices`, `/remove`, `/select`
 - `/extip` — report the external (WAN) IP of the ESP's network
-- `/uptime`, `/version`, `/alive` — diagnostics
+- `/uptime`, `/version`, `/alive`, `/restart` — diagnostics and control of the ESP itself
 - `/ledon` / `/ledoff` — toggle the ESP's onboard LED
 - `/ota` — enable OTA firmware updates for a 5-minute window
-- `/start` — help text
+- `/start`, `/help` — a short greeting, and the full command list (`/help power`, `/help net`, `/help devices`, `/help esp` for one topic)
 
 ESP8266 has a reduced feature set: one relay, one sense line, and a single hardcoded target for `/wol` and `/ping`.
 
@@ -101,7 +101,7 @@ What a command does depends on how the channel is wired:
 | `/off -f <target>` | Hard power-off: holds the button for 5 seconds, for a hung machine. Skipped if the sense line already reads off. Always needs an explicit target. | Same as `/off`. |
 | `/tog [target]` | Presses the button, whatever the current state. | Flips the relay. |
 
-- **`/pwstat [target]`** — state and wiring of one channel, or of all five (the selected device is marked).
+- **`/pwstat [target]`** — with no target, one line per channel: the bound device, the supply relay state, and what the sense line reads. With a target, that one channel in full.
 - **`/bind <name> <1-5>`**, **`/unbind <name>`** — attach or detach a saved device's name to a channel. A channel holds one device at most.
 
 Safety behaviour:
@@ -109,7 +109,7 @@ Safety behaviour:
 - **5-second cooldown per channel** between relay actions, so a repeated message can't switch a machine on and straight back off.
 - **Removing or unbinding a device never moves a relay.** State belongs to the channel.
 - **A button relay is never energised at boot.**
-- **Resets:** the ESP restarts itself every 10 hours and after any fault. Relay pins float for a moment during a reset, so a supply that must not lose power should be wired through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel in `config.h`.
+- **Resets:** the ESP restarts itself every 10 hours and after any fault. Relay pins are latched through such a restart, so supply relays stay as they were. A power cycle of the ESP, or its reset button, does release them for a moment; a supply that must never lose power should be wired through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel in `config.h`.
 
 ### Network
 
@@ -125,16 +125,17 @@ Safety behaviour:
 
 - **`/extip`** — reports the external (WAN) IP address of the network the ESP is connected to.
 - **`/uptime`** — reports time since boot, as `Xd Xh Xm Xs`.
-- **`/version`** — reports when the running firmware was built and for which board.
+- **`/version`** — reports when the running firmware was built and for which board, and what the relay and sense pins read at the last boot.
+- **`/restart`** — restarts the ESP.
 - **`/alive`** — a simple liveness check; replies "yuuup!" if the bot is running.
 
 ### Device registry (ESP32 / ESP32-C3 only)
 
 This replaces the old single hardcoded target device with a named registry of network devices, so you can track more than one machine and recover from DHCP IP drift without reflashing. Storage is in flash (NVS), so it survives reboots; capped at 10 saved devices.
 
-- **`/scan [start] [end]`** — scans a range of addresses on the ESP's own subnet via ARP requests (fast, and finds devices that don't respond to ping). With no arguments, scans `.1`–`.50`; both values must be between 1 and 254. Replies with a list of discovered `IP / MAC` pairs. Nothing is saved automatically — scan results are shown once and then discarded.
-- **`/add <name> <ip-or-mac>`** — saves a device under a name you choose. Give it either an IP (e.g. `/add livingroom-pc 192.168.1.42`) — the ESP sends one ARP request to resolve its MAC — or a MAC address (e.g. `/add livingroom-pc AA:BB:CC:DD:EE:FF`) — the ESP scans the whole subnet (`.1`–`.254`, up to about 10 seconds) to find which device currently has that MAC and recovers its IP. If the machine is off and can't be found, a new device is still saved with its MAC only, so `/wol` works; add it again while it is on to give `/ping` an IP. Device names can't contain `<`, `>`, or `&`, and can't be only digits (a bare number always means a channel).
-- **`/devices`** — lists every saved device (name, IP, MAC, bound channel), and marks which one is currently selected.
+- **`/scan [start] [end]`** — scans a range of addresses on the ESP's own subnet via ARP requests (fast, and finds devices that don't respond to ping). With no arguments, scans `.1`–`.50`; both values must be between 1 and 254. Replies with a numbered list of last octet and MAC; a row that matches a saved device also shows its name. Nothing is saved automatically. The list is kept until the next scan or restart so rows can be saved by number.
+- **`/add <name> <ip, mac or #row>`** — saves a device under a name you choose. Give it a row of the last scan (e.g. `/add livingroom-pc #3`), or an IP (e.g. `/add livingroom-pc 192.168.1.42`) — the ESP sends one ARP request to resolve its MAC —, or a MAC address (e.g. `/add livingroom-pc AA:BB:CC:DD:EE:FF`) — the ESP scans the whole subnet (`.1`–`.254`, up to about 10 seconds) to find which device currently has that MAC and recovers its IP. If the machine is off and can't be found, a new device is still saved with its MAC only, so `/wol` works; add it again while it is on to give `/ping` an IP. Device names can't contain `<`, `>`, or `&`, and can't be only digits (a bare number always means a channel).
+- **`/devices`** — a numbered list of every saved device (name, bound channel, IP, MAC), marking the selected one.
 - **`/remove <name>`** — deletes a saved device.
 - **`/select <name>`** — sets which saved device `/wol`, `/ping`, and target-less `/on`, `/off` and `/tog` act on.
 

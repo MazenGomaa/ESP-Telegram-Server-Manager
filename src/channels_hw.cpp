@@ -20,6 +20,12 @@ class BoardIo : public core::IChannelIo {
     gpio_set_level((gpio_num_t)pin, high ? 1 : 0);
     pinMode(pin, OUTPUT);
     digitalWrite(pin, high ? HIGH : LOW);
+    // Pad hold latches the pin at this level so that a software or watchdog
+    // reset does not let it float. A held pin ignores the writes above until
+    // the hold is released, so release (the pin takes the new level, already
+    // configured) and hold again.
+    gpio_hold_dis((gpio_num_t)pin);
+    gpio_hold_en((gpio_num_t)pin);
   }
 
   void configureSense(int ch, bool pullUp) override {
@@ -86,7 +92,51 @@ core::Level levelFor(int8_t pin, uint8_t active) {
 
 }  // namespace
 
+static char relaySnapshot[core::NUM_CHANNELS];
+static char senseSnapshot[core::NUM_CHANNELS];
+
+static String snapshotText(const char *values) {
+  String s = "";
+  for (int i = 0; i < core::NUM_CHANNELS; i++) {
+    if (i > 0) s += " ";
+    s += String(i + 1) + "=" + values[i];
+  }
+  return s;
+}
+
+String bootRelaySnapshot() { return snapshotText(relaySnapshot); }
+String bootSenseSnapshot() { return snapshotText(senseSnapshot); }
+
 void setupChannels() {
+  // Before driving anything, record what the pins were doing when the chip
+  // came out of reset.
+  for (int i = 0; i < core::NUM_CHANNELS; i++) {
+    // Relay pin: try to drive it to its released level and read it back. A
+    // pad still latched by pad hold ignores the write, so if it reads at
+    // its energised level the hold survived the reset (E). Otherwise the
+    // pin was free and is now released (r). Either way setupChannels()
+    // sets the correct level straight after.
+    int relayPin = RELAY_PINS[i];
+    if (relayPin < 0) {
+      relaySnapshot[i] = '-';
+    } else {
+      bool activeHigh = RELAY_ACTIVE[i] == ACTIVE_HIGH;
+      pinMode(relayPin, OUTPUT);
+      digitalWrite(relayPin, activeHigh ? LOW : HIGH);
+      delayMicroseconds(100);
+      bool high = digitalRead(relayPin) == HIGH;
+      relaySnapshot[i] = (high == activeHigh) ? 'E' : 'r';
+    }
+
+    int sensePin = SENSE_PINS[i];
+    if (sensePin < 0) {
+      senseSnapshot[i] = '-';
+    } else {
+      pinMode(sensePin, SENSE_ACTIVE[i] == ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP);
+      senseSnapshot[i] = digitalRead(sensePin) == HIGH ? 'H' : 'L';
+    }
+  }
+
   for (int i = 0; i < core::NUM_CHANNELS; i++) {
     boardConfig[i].wiring = CHANNEL_WIRING[i] == WIRING_SUPPLY ? core::Wiring::Supply : core::Wiring::Button;
     boardConfig[i].relay = levelFor(RELAY_PINS[i], RELAY_ACTIVE[i]);

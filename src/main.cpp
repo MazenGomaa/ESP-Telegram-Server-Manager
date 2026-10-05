@@ -62,14 +62,31 @@ void setup() {
   Serial.print("Connecting to ");
   Serial.print(ssid);
 
-  // Wait for the Wi-Fi to connect. The watchdog is fed so a slow join doesn't
-  // reset the chip; if there is still no connection after WIFI_BOOT_TIMEOUT,
-  // restart and try again from scratch.
+#if defined(ARDUINO_ARCH_ESP32)
+  Serial.print(" (at boot, relay: ");
+  Serial.print(bootRelaySnapshot());
+  Serial.print(", sense: ");
+  Serial.print(bootSenseSnapshot());
+  Serial.print(")");
+#endif
+
+  // Wait for the Wi-Fi to connect, feeding the watchdog. A chip reset lets
+  // relay pins float, so with no Wi-Fi the join is retried in place every
+  // WIFI_RETRY_MS, and the chip is only restarted as a last resort after
+  // WIFI_BOOT_RESTART_MS.
   unsigned long wifiWaitStart = millis();
+  unsigned long lastWifiAttempt = wifiWaitStart;
   while (WiFi.status() != WL_CONNECTED) {
-    if (millis() - wifiWaitStart > WIFI_BOOT_TIMEOUT) {
+    if (millis() - wifiWaitStart > WIFI_BOOT_RESTART_MS) {
       Serial.println(" no Wi-Fi, restarting");
       ESP.restart();
+    }
+    if (millis() - lastWifiAttempt > WIFI_RETRY_MS) {
+      lastWifiAttempt = millis();
+      Serial.print(" retry ");
+      WiFi.disconnect();
+      delay(100);
+      WiFi.begin(ssid, password);
     }
     delay(500);
     feedWatchdog();

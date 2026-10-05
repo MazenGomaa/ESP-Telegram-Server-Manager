@@ -126,7 +126,7 @@ Existing commands (`/wol`, `/ping`, `/scan`, `/add`, `/devices`, `/remove`,
 | D8 | **Missing half of a channel:** no relay → power commands refuse. Button channel with no sense → `/on` and `/off` refuse and point to `/tog`; `/pwstat` says "state unknown". Supply channel with no sense → `/pwstat` reports the relay state only. |
 | D9 | **Supply channels report both facts** when they exist: the relay state and what the sense line reads. |
 | D10 | ~~OTA requires a password.~~ **Dropped by the owner 2026-10-04:** OTA stays without a password. The window can only be opened through the bot, which is locked to one chat. |
-| D11 | **Relay state across resets:** latched relays are restored as the first thing at boot. Loads that must not blip are wired through the normally-closed contact (`nc on`). ESP32 pin hold is to be tried on hardware as an extra. |
+| D11 | **Relay state across resets:** supply relays are restored as the first thing at boot, and every relay pin is latched with ESP32 pad hold after each change so a software restart does not let it float. Verified on the ESP32 on 2026-10-05 (see `docs/platform-notes.md`). A power cycle or a press of the EN/reset button still releases the pins, so a supply that must never blip is wired through the normally-closed contact (`SUPPLY_NC`). |
 
 ## 6. Stages
 
@@ -154,10 +154,34 @@ that stage on hardware and says so.**
 - Two boards running the same bot token at once compete for messages. Test
   one board at a time, or give each its own token.
 
+## 6b. Added during stage 2 (2026-10-05)
+
+- `/pwstat` (all channels), `/scan` and `/devices` reply as numbered plain
+  lines (two lines per entry for `/pwstat` and `/devices`, ` | ` between
+  fields on one line). Monospace tables were tried
+  and dropped: the owner's Telegram client does not show code blocks in a
+  fixed-width font, so padded columns don't align. `/scan` rows show the
+  name of any saved device with that MAC.
+- `/add <name> #<row>` saves a row of the last `/scan`. The scan list is RAM
+  only.
+- `/start` is a short greeting; `/help` and `/help <power|net|devices|esp>`
+  carry the full list.
+- Unknown commands get a reply instead of silence.
+- `/restart` restarts the ESP. `/version` also reports what the relay and
+  sense pins read at the last boot.
+- At boot with no Wi-Fi, the join is retried in place every 30 s; the chip is
+  restarted only after 10 minutes.
+- **Still open:** AsyncTelegram2's blocking reconnect under the 8 s watchdog
+  (section 6a). With pad hold a watchdog reset no longer moves a relay, so
+  this is now a brief outage of the bot rather than a relay risk.
+
 ## 7. Deferred (not in this round)
 
 - Power-change notifications when a sense line changes.
 - Health-based restart instead of the fixed 10 h restart.
-- Check on hardware whether the ESP32 pin-hold feature keeps relay pins steady
-  through a software restart.
+- **Hostnames in `/scan`.** Probed from a PC on the owner's LAN on 2026-10-05:
+  of 11 live hosts, 0 answered a NetBIOS name query and 1 answered an mDNS
+  reverse lookup; the router does not answer reverse DNS. Low yield on this
+  network, so only saved-device names are shown for now.
+- Verify pad hold on the ESP32-C3, and across a watchdog reset.
 - Inline keyboard buttons.

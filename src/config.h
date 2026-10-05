@@ -67,7 +67,8 @@ const unsigned long BOT_MTBS = 3000;        // mean time between scan messages
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
 const unsigned long WDT_BOOT_TIMEOUT_S = 60;    // watchdog timeout while setup() runs (ESP32/C3)
 const unsigned long WDT_RUN_TIMEOUT_S = 8;      // watchdog timeout once loop() is running
-const unsigned long WIFI_BOOT_TIMEOUT = 30000;  // restart if Wi-Fi hasn't joined this long after boot
+const unsigned long WIFI_RETRY_MS = 30000;              // at boot, re-issue the Wi-Fi join this often while not connected
+const unsigned long WIFI_BOOT_RESTART_MS = 10UL * 60UL * 1000UL;  // last resort: restart the chip after this long with no Wi-Fi at boot
 const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps the OTA listener active
 
 const uint16_t STUN_LOCAL_PORT = 41234;            // local UDP port for the /extip STUN query

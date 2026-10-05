@@ -43,6 +43,16 @@ The same library call also runs when the bot reconnects at run time, under the 8
 
 Seen on 2026-10-04 on a TE Data line: every plain-HTTP request got `307 Temporary Redirect` from a middlebox to an ISP notice page, so `/extip` (then plain HTTP to api.ipify.org) reported failure. HTTPS and UDP were unaffected. `/extip` now uses STUN. Don't add new features that depend on plain HTTP to the internet.
 
+## Relay pins are latched with pad hold
+
+A reset returns every GPIO to a floating input until `setup()` runs, which would drop an energised relay for a moment. `channels_hw.cpp` therefore calls `gpio_hold_en()` on each relay pin after every change.
+
+- **Verified on the ESP32 on 2026-10-05:** a pin latched LOW stayed LOW through `ESP.restart()`; a write to it was ignored until `gpio_hold_dis()`.
+- **A held pin ignores `pinMode` and `digitalWrite`.** To change it: write the new level, then `gpio_hold_dis()` (the pin takes the already-written level, so it never floats), then `gpio_hold_en()` again. `driveRelay()` does exactly this; keep that order.
+- **Hold is not expected to survive power-on or the EN/reset button**, which reset the RTC domain that stores the latch. Not tested with a relay energised.
+- **Not yet verified:** the ESP32-C3, and a watchdog-triggered reset.
+- **Reading a relay pin at boot with a pull-up proves nothing.** Anything on the pin (an LED, a relay module input) can outweigh the weak internal pull. The boot snapshot instead writes the released level and reads back: a latched pad ignores the write.
+
 ## Power saving is deliberately not used
 
 The device is mains-powered and always on. Modem or CPU sleep would trade responsiveness for negligible savings.

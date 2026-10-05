@@ -160,17 +160,18 @@ String listDevices() {
     return "No saved devices.";
   }
 
+  // Numbered, two lines per device, blank line between devices.
   String result = "";
   for (int i = 0; i < count; i++) {
     String name = prefs.getString(("dev" + String(i) + "_name").c_str(), "");
     String ip = prefs.getString(("dev" + String(i) + "_ip").c_str(), "");
     String mac = prefs.getString(("dev" + String(i) + "_mac").c_str(), "");
     int ch = prefs.getInt(("dev" + String(i) + "_ch").c_str(), 0);
-    result += name;
+    if (i > 0) result += "\n";
+    result += "<b>" + String(i + 1) + ". " + name + "</b>";
     if (name == selected) result += " (selected)";
-    result += ": " + (ip == "" ? String("IP unknown") : ip) + " / " + mac;
-    result += ch > 0 ? " [channel " + String(ch) + "]" : String(" [no channel]");
-    result += "\n";
+    result += ch > 0 ? " | channel " + String(ch) : String(" | no channel");
+    result += "\n" + (ip == "" ? String("IP unknown") : ip) + " | " + mac + "\n";
   }
   prefs.end();
   return result;
@@ -190,6 +191,20 @@ bool deviceExists(const String &name) {
   bool exists = findSlot(name) >= 0;
   prefs.end();
   return exists;
+}
+
+String getDeviceNameByMac(const String &mac) {
+  prefs.begin("devices", true);
+  int count = prefs.getInt("count", 0);
+  String name = "";
+  for (int i = 0; i < count; i++) {
+    if (prefs.getString(("dev" + String(i) + "_mac").c_str(), "").equalsIgnoreCase(mac)) {
+      name = prefs.getString(("dev" + String(i) + "_name").c_str(), "");
+      break;
+    }
+  }
+  prefs.end();
+  return name;
 }
 
 BindResult bindDevice(const String &name, int channel, String &takenByOut) {

@@ -41,6 +41,63 @@ static String htmlEscape(const String &in) {
   return String(core::htmlEscape(in.c_str()).c_str());
 }
 
+// Help text for one topic, or every topic when topic is "". Returns "" for
+// an unknown topic.
+static String helpText(const String &topic) {
+  String text = "";
+#if defined(ARDUINO_ARCH_ESP32)
+  bool all = topic == "";
+  if (all || topic == "power") {
+    text += "<b>Power</b> (target = channel 1-5 or a bound device name; without one, the selected device)\n";
+    text += "/pwstat [target] - Power state of all channels, or one\n";
+    text += "/on [target] - Turn on\n";
+    text += "/off [target] - Turn off\n";
+    text += "/off -f &lt;target&gt; - Hard power-off: hold the power button 5 seconds\n";
+    text += "/tog [target] - Press the power button / flip the supply relay\n";
+    text += "/bind &lt;name&gt; &lt;1-5&gt; - Attach a saved device to a channel\n";
+    text += "/unbind &lt;name&gt; - Detach it\n\n";
+  }
+  if (all || topic == "net") {
+    text += "<b>Net</b> (act on the selected device)\n";
+    text += "/wol - Send a Wake-on-LAN packet\n";
+    text += "/ping - Check whether it answers on the network\n";
+    text += "/extip - External IP of this network\n\n";
+  }
+  if (all || topic == "devices") {
+    text += "<b>Devices</b>\n";
+    text += "/scan [start] [end] - Scan the network (default 1-50)\n";
+    text += "/add &lt;name&gt; &lt;ip, mac or #n&gt; - Save a device; #n is a row of the last scan\n";
+    text += "/devices - List saved devices\n";
+    text += "/remove &lt;name&gt; - Delete a saved device\n";
+    text += "/select &lt;name&gt; - Choose the default target\n\n";
+  }
+  if (all || topic == "esp") {
+    text += "<b>ESP</b>\n";
+    text += "/uptime - Time since boot\n";
+    text += "/version - Firmware build and board\n";
+    text += "/alive - Check the bot is running\n";
+    text += "/ledon, /ledoff - Onboard LED\n";
+    text += "/ota - Allow a firmware update for 5 minutes\n";
+    text += "/restart - Restart the ESP\n\n";
+  }
+  if (all) text += "One topic only: /help power, /help net, /help devices, /help esp";
+#else
+  if (topic != "") return text;
+  text += "/wol - Send a Wake-on-LAN packet\n";
+  text += "/hwtog - Toggle the PC's physical power switch\n";
+  text += "/pwstat - Check the PC's power status\n";
+  text += "/ping - Check the PC's network status\n";
+  text += "/extip - External IP of this network\n";
+  text += "/uptime - Time since boot\n";
+  text += "/version - Firmware build and board\n";
+  text += "/alive - Check the bot is running\n";
+  text += "/ledon, /ledoff - Onboard LED\n";
+  text += "/ota - Allow a firmware update for 5 minutes\n";
+  text += "/restart - Restart the ESP";
+#endif
+  return text;
+}
+
 #if defined(ARDUINO_ARCH_ESP32)
 
 static String toString(const std::string &s) {
@@ -63,6 +120,11 @@ static void sendLong(TBMessage &msg, const String &text) {
     start = end;
   }
 }
+
+// Separator between the fields of a one-line list entry.
+// Lists are plain lines, not padded columns: Telegram clients don't all show
+// code blocks in a fixed-width font, so padding can't be relied on to align.
+static const char *const SEP = " | ";
 
 // "Channel 3" or "Channel 3 (nas)". Device names are validated when saved,
 // so they are safe to echo.
@@ -197,11 +259,62 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
     if (resolveTarget(msg, args[1], ch)) bot.sendMessage(msg, channelSummary(ch));
     return;
   }
+  // Two lines per channel, blank line between: the channel and its device,
+  // then its state. "relay" is the commanded state of a supply relay; a
+  // button relay has no state of its own, so it isn't shown.
+  core::Channels &c = channels();
+  String selected = getSelectedDeviceName();
   String all = "";
   for (int ch = 1; ch <= core::NUM_CHANNELS; ch++) {
-    all += channelSummary(ch) + "\n";
+    String name = getChannelDeviceName(ch);
+    if (ch > 1) all += "\n";
+    all += "<b>" + String(ch) + "</b>";
+    if (name != "") {
+      all += " " + name;
+      if (name == selected) all += " (selected)";
+    }
+    all += "\n";
+
+    String state = "";
+    if (c.isSupply(ch) && c.hasRelay(ch)) {
+      state += String("relay ") + (c.commandedOn(ch) ? "<b>ON</b>" : "off");
+    }
+    if (c.hasSense(ch)) {
+      if (state != "") state += ", ";
+      state += String("sense ") + (c.sensedOn(ch) ? "<b>ON</b>" : "off");
+    }
+    if (state == "") state = c.hasRelay(ch) ? "state unknown" : "not connected";
+    all += state + "\n";
   }
   sendLong(msg, all);
+}
+
+// /scan: numbered list of what answered. A row whose MAC belongs to a saved
+// device also shows that device's name.
+static void scanCommand(TBMessage &msg, const String &text) {
+  int startOctet = 1;
+  int endOctet = 50;
+  if (!core::parseScanRange(text.substring(5).c_str(), startOctet, endOctet)) {
+    bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
+    return;
+  }
+  bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
+  const std::vector<ScanEntry> &found = scanNetwork(startOctet, endOctet);
+  if (found.empty()) {
+    bot.sendMessage(msg, "No devices found.");
+    return;
+  }
+
+  IPAddress me = WiFi.localIP();
+  String list = "Found " + String(found.size()) + " on " + String(me[0]) + "." + String(me[1]) + "." + String(me[2]) + ".x\n\n";
+  for (size_t i = 0; i < found.size(); i++) {
+    list += "<b>" + String(i + 1) + "</b>" + SEP + "." + String(found[i].ip[3]) + SEP + found[i].mac;
+    String name = getDeviceNameByMac(found[i].mac);
+    if (name != "") list += String(SEP) + "<b>" + name + "</b>";
+    list += "\n";
+  }
+  list += "\nSave one with /add &lt;name&gt; #&lt;number&gt;";
+  sendLong(msg, list);
 }
 
 static void bindCommand(TBMessage &msg, const std::vector<std::string> &args) {
@@ -240,7 +353,7 @@ static void unbindCommand(TBMessage &msg, const std::vector<std::string> &args) 
 
 static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
   if (args.size() != 3) {
-    bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip-or-mac&gt;");
+    bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip, mac or #row&gt;");
     return;
   }
   String name = toString(args[1]);
@@ -249,6 +362,25 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
 
   if (!core::isValidDeviceName(args[1])) {
     bot.sendMessage(msg, "Device names can't contain &lt; &gt; or &amp; characters, and can't be only digits.");
+  } else if (target.startsWith("#")) {
+    // A row of the last /scan, which is kept in RAM only.
+    const std::vector<ScanEntry> &found = lastScan();
+    String digits = target.substring(1);
+    long row = digits.toInt();
+    bool numeric = digits.length() > 0 && digits.length() <= 3;
+    for (unsigned int i = 0; i < digits.length(); i++) {
+      if (!isDigit(digits[i])) numeric = false;
+    }
+    if (found.empty()) {
+      bot.sendMessage(msg, "There is no scan to pick from. Run /scan first.");
+    } else if (!numeric || row < 1 || row > (long)found.size()) {
+      bot.sendMessage(msg, "Row must be 1 to " + String(found.size()) + ", as numbered in the last /scan.");
+    } else {
+      const ScanEntry &entry = found[row - 1];
+      bot.sendMessage(msg, saveDevice(name, entry.ip.toString(), entry.mac)
+                               ? String("Added " + name + ": " + entry.ip.toString() + " / " + entry.mac)
+                               : fullMessage);
+    }
   } else if (target.indexOf(':') >= 0) {
     target.toUpperCase();
     if (!core::isValidMac(target.c_str())) {
@@ -285,7 +417,7 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
       bot.sendMessage(msg, "Could not resolve MAC address for that IP.");
     }
   } else {
-    bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip-or-mac&gt;");
+    bot.sendMessage(msg, "Usage: /add &lt;name&gt; &lt;ip, mac or #row&gt;");
   }
 }
 
@@ -347,7 +479,12 @@ void handleNewMessage(TBMessage &msg) {
     bot.sendMessage(msg, formatUptime());
   }
   else if (text == "/version") {
-    bot.sendMessage(msg, "Firmware built " __DATE__ " " __TIME__ " for " BOARD_NAME ".");
+    String version = "Firmware built " __DATE__ " " __TIME__ " for " BOARD_NAME ".";
+#if defined(ARDUINO_ARCH_ESP32)
+    version += "\nPins at last boot - relay: " + bootRelaySnapshot() + ", sense: " + bootSenseSnapshot();
+    version += "\n(E = relay pin still energised across the reset, r = released)";
+#endif
+    bot.sendMessage(msg, version);
   }
   else if (text == "/ledon") {
     digitalWrite(ledPin, LOW); // turn the LED on
@@ -361,16 +498,20 @@ void handleNewMessage(TBMessage &msg) {
     triggerOTA();
     bot.sendMessage(msg, "OTA update mode enabled for 5 minutes. Device IP: " + WiFi.localIP().toString());
   }
+  else if (text == "/restart") {
+    bot.sendMessage(msg, "Restarting...");
+    // Give the reply time to go out. Messages still queued when the bot
+    // comes back are discarded at boot, so this can't loop.
+    unsigned long sentAt = millis();
+    while (millis() - sentAt < 2000) {
+      feedWatchdog();
+      delay(20);
+    }
+    ESP.restart();
+  }
 #if defined(ARDUINO_ARCH_ESP32)
   else if (cmd == "/scan") {
-    int startOctet = 1;
-    int endOctet = 50;
-    if (!core::parseScanRange(text.substring(5).c_str(), startOctet, endOctet)) {
-      bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
-    } else {
-      bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
-      sendLong(msg, scanNetwork(startOctet, endOctet));
-    }
+    scanCommand(msg, text);
   }
   else if (cmd == "/add") {
     addCommand(msg, args);
@@ -447,42 +588,31 @@ void handleNewMessage(TBMessage &msg) {
   }
 #endif
   else if (text == "/start") {
-    String welcome = "Welcome to <b>PCman Bot</b>, " + htmlEscape(from_name) + ".\n";
-    welcome += "This bot lets you remotely control your machines through an ESP.\n\n";
+    String welcome = "Welcome to <b>PCman Bot</b>, " + htmlEscape(from_name) + ".\n\n";
 #if defined(ARDUINO_ARCH_ESP32)
-    welcome += "<b>Power channels</b> (target = channel 1-5 or a bound device name; without one, the selected device)\n";
-    welcome += "/pwstat [target] - Power state of one channel, or all\n";
-    welcome += "/on [target] - Turn on\n";
-    welcome += "/off [target] - Turn off\n";
-    welcome += "/off -f &lt;target&gt; - Hard power-off: hold the power button for 5 seconds\n";
-    welcome += "/tog [target] - Press the power button / flip the supply relay\n";
-    welcome += "/bind &lt;name&gt; &lt;1-5&gt; - Attach a saved device to a channel\n";
-    welcome += "/unbind &lt;name&gt; - Detach it\n\n";
-    welcome += "<b>Network</b> (act on the selected device)\n";
-    welcome += "/wol - Send a Wake-on-LAN packet\n";
-    welcome += "/ping - Check whether it answers on the network\n\n";
-    welcome += "<b>Device registry</b>\n";
-    welcome += "/scan [start] [end] - Scan the network for devices (default 1-50)\n";
-    welcome += "/add &lt;name&gt; &lt;ip-or-mac&gt; - Save a device by IP or MAC\n";
-    welcome += "/devices - List saved devices\n";
-    welcome += "/remove &lt;name&gt; - Delete a saved device\n";
-    welcome += "/select &lt;name&gt; - Choose the device that commands without a target act on\n\n";
+    welcome += "/pwstat - Power state of all channels\n";
+    welcome += "/on, /off, /tog - Switch a machine\n";
+    welcome += "/devices - Saved devices\n";
+    welcome += "/select &lt;name&gt; - Choose the default target\n";
+    welcome += "/help - All commands";
 #else
-    welcome += "<b>Power control</b>\n";
-    welcome += "/wol - Send a Wake-on-LAN packet\n";
-    welcome += "/hwtog - Toggle the PC's physical power switch\n";
-    welcome += "/pwstat - Check the PC's power status\n";
-    welcome += "/ping - Check the PC's network status\n\n";
+    welcome += helpText("");
 #endif
-    welcome += "<b>Diagnostics</b>\n";
-    welcome += "/extip - Check the ESP's external IP\n";
-    welcome += "/uptime - Check how long the bot has been running\n";
-    welcome += "/version - Firmware build and board\n";
-    welcome += "/alive - Check the bot status\n\n";
-    welcome += "<b>ESP controls</b>\n";
-    welcome += "/ledon / /ledoff - Toggle the onboard LED\n";
-    welcome += "/ota - Enable OTA firmware update mode for 5 minutes\n";
-
     bot.sendMessage(msg, welcome);
+  }
+  else if (cmd == "/help") {
+    String topic = args.size() == 2 ? String(args[1].c_str()) : String("");
+    String help = args.size() <= 2 ? helpText(topic) : String("");
+    if (help == "") {
+#if defined(ARDUINO_ARCH_ESP32)
+      help = "Usage: /help, or /help power, /help net, /help devices, /help esp";
+#else
+      help = "Usage: /help";
+#endif
+    }
+    bot.sendMessage(msg, help);
+  }
+  else if (text.startsWith("/")) {
+    bot.sendMessage(msg, "Unknown command. Send /help for the list.");
   }
 }
