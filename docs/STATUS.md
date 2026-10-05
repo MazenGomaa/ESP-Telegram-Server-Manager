@@ -4,7 +4,7 @@ Written 2026-10-06 as a handoff. Start here in a new session, then read `CLAUDE.
 
 ## Where things stand
 
-**Code.** `main` is at `cc1668a` and pushed to GitHub; that is the firmware on both boards. `feature/platformio-multichannel` is one commit ahead of it, locally only: the commit that adds this file and `tools/serial_log.py`, with no firmware change. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 61 passing. All three environments compile.
+**Code.** `main` and `feature/platformio-multichannel` are level and pushed to GitHub. The firmware on both boards is commit `cc1668a`; the commits after it only add this file and `tools/serial_log.py`, with no firmware change. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 61 passing. All three environments compile.
 
 **What is flashed.**
 
