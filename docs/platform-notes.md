@@ -64,7 +64,11 @@ Seen on the owner's network on 2026-10-05: `/scan` missed a wired host (`.9`) th
 - At one request every 150 ms, the wired hosts were found on every run.
 - Wi-Fi clients answer more slowly (110–390 ms measured) and a sleeping phone sometimes not at all.
 
-The cause was not pinned down; the pattern fits something on the network limiting how fast broadcast frames are forwarded. The scan now sends one request every 150 ms and looks for each answer for 600 ms. This is slower (about 8 s for 50 addresses, 39 s for 254) but reliable. The numbers are from one network; `ARP_REQUEST_GAP_MS` and `ARP_REPLY_WAIT_MS` in `config.h` are the knobs.
+The cause was not pinned down; the pattern fits something on the network limiting how fast broadcast frames are forwarded. The scan now sends one request every 150 ms and looks for each answer for 600 ms. This is slower (about 8 s for 50 addresses, 39 s for 254) but reliable, and it runs in the background so the bot keeps answering. The numbers are from one network; `ARP_REQUEST_GAP_MS` and `ARP_REPLY_WAIT_MS` in `config.h` are the knobs.
+
+## `ping_sock: send error=0` means the target is absent
+
+ESP-IDF's ping prints `E ping_sock: send error=0` twice during a `/ping` of a host that is not on the network. Checked on the ESP32 on 2026-10-06: pinging the gateway printed nothing; pinging two unused addresses printed it for the 4th and 5th packet each time. lwIP queues at most 3 packets (`ARP_QUEUE_LEN`) while it waits for the target's MAC, so with no ARP answer the first three are queued and the last two are refused. It is noise, not a fault, and `/ping` correctly reports "not connected".
 
 ## Power saving is deliberately not used
 

@@ -2,104 +2,94 @@
 
 #include <WiFi.h>
 #include <algorithm>
-#include <functional>
-#include <vector>
+#include <memory>
+
+#include "core/sweep.h"
 
 #include "scan.h"
 #include "arp.h"
-#include "watchdog.h"
 #include "config.h"
 
-// Asks for every address in [startOctet, endOctet] of the ESP's own /24, one
-// request every ARP_REQUEST_GAP_MS, and looks for each answer until
-// ARP_REPLY_WAIT_MS after its request. onFound is called as answers arrive
-// (so not strictly in address order) and returns true to keep scanning,
-// false to stop early.
-//
-// Bounded: it ends ARP_REPLY_WAIT_MS after the last request at the latest.
-static void pacedArpScan(int startOctet, int endOctet, std::function<bool(const IPAddress&, const String&)> onFound) {
-  IPAddress myIP = WiFi.localIP();
-  const int count = endOctet - startOctet + 1;
-  if (count <= 0) return;
+// The pacing (one request every ARP_REQUEST_GAP_MS, each answer looked for
+// until ARP_REPLY_WAIT_MS after its request) is core::PacedSweep. Requests
+// must not be sent in bursts: see docs/platform-notes.md.
 
-  std::vector<unsigned long> sentAt(count, 0);
-  std::vector<bool> done(count, false);
-  int next = 0;
-  unsigned long lastSend = 0;
+namespace {
 
-  while (true) {
-    unsigned long now = millis();
-    if (next < count && (next == 0 || now - lastSend >= ARP_REQUEST_GAP_MS)) {
-      if (startOctet + next == myIP[3]) {
-        done[next] = true;  // never ask for our own address
-      } else {
-        arpSendRequest(IPAddress(myIP[0], myIP[1], myIP[2], startOctet + next));
-        sentAt[next] = now;
-        lastSend = now;
-      }
-      next++;
-    }
+struct ScanJob {
+  core::PacedSweep sweep;
+  IPAddress base;       // the ESP's own address; only the last octet varies
+  String stopAtMac;     // upper case, or "" for a full scan
+  ScanDone onDone;
+  std::vector<ScanEntry> found;
+  bool matched = false;
+  ScanEntry match;
 
-    bool waiting = next < count;
-    for (int i = 0; i < next; i++) {
-      if (done[i]) continue;
-      if (millis() - sentAt[i] > ARP_REPLY_WAIT_MS) {
-        done[i] = true;
-        continue;
-      }
-      waiting = true;
-      IPAddress targetIP(myIP[0], myIP[1], myIP[2], startOctet + i);
-      String mac;
-      if (arpLookup(targetIP, mac)) {
-        done[i] = true;
-        if (!onFound(targetIP, mac)) return;
-      }
-    }
-    if (!waiting) break;
+  ScanJob(int startOctet, int endOctet, const IPAddress &self, const String &mac, ScanDone done)
+      : sweep(startOctet, endOctet, self[3], ARP_REQUEST_GAP_MS, ARP_REPLY_WAIT_MS),
+        base(self), stopAtMac(mac), onDone(done) {}
 
-    feedWatchdog();
-    delay(5);
-  }
+  IPAddress address(int octet) const { return IPAddress(base[0], base[1], base[2], octet); }
+};
+
+std::unique_ptr<ScanJob> job;
+std::vector<ScanEntry> lastResults;
+
+}  // namespace
+
+bool startScan(int startOctet, int endOctet, const String &stopAtMac, ScanDone onDone) {
+  if (job) return false;
+  String mac = stopAtMac;
+  mac.toUpperCase();
+  job.reset(new ScanJob(startOctet, endOctet, WiFi.localIP(), mac, onDone));
+  return true;
 }
 
-static std::vector<ScanEntry> lastResults;
+bool scanRunning() {
+  return (bool)job;
+}
 
-const std::vector<ScanEntry> &scanNetwork(int startOctet, int endOctet) {
-  lastResults.clear();
+unsigned long scanSeconds(int startOctet, int endOctet) {
+  core::PacedSweep sweep(startOctet, endOctet, -1, ARP_REQUEST_GAP_MS, ARP_REPLY_WAIT_MS);
+  return (sweep.expectedDurationMs() + 999) / 1000;
+}
 
-  pacedArpScan(startOctet, endOctet, [&](const IPAddress &ip, const String &mac) {
-    lastResults.push_back({ip, mac});
-    return true;
-  });
+void handleScan() {
+  if (!job) return;
+  unsigned long now = millis();
 
-  // Answers arrive out of order; present them by address.
-  std::sort(lastResults.begin(), lastResults.end(),
+  int octet = job->sweep.nextRequest(now);
+  if (octet >= 0) arpSendRequest(job->address(octet));
+
+  for (int waitingOctet : job->sweep.awaiting(now)) {
+    ScanEntry entry;
+    entry.ip = job->address(waitingOctet);
+    if (!arpLookup(entry.ip, entry.mac)) continue;
+    job->sweep.answered(waitingOctet);
+    job->found.push_back(entry);
+
+    String upperMac = entry.mac;
+    upperMac.toUpperCase();
+    if (job->stopAtMac != "" && upperMac == job->stopAtMac) {
+      job->matched = true;
+      job->match = entry;
+      job->sweep.stop();
+      break;
+    }
+  }
+
+  if (!job->sweep.finished()) return;
+
+  // Take the job out before calling back, so the callback may start another.
+  std::unique_ptr<ScanJob> done = std::move(job);
+  std::sort(done->found.begin(), done->found.end(),
             [](const ScanEntry &a, const ScanEntry &b) { return a.ip[3] < b.ip[3]; });
-  return lastResults;
+  if (done->stopAtMac == "") lastResults = done->found;
+  if (done->onDone) done->onDone(done->found, done->matched ? &done->match : nullptr);
 }
 
 const std::vector<ScanEntry> &lastScan() {
   return lastResults;
-}
-
-bool findIPByMAC(const String &targetMac, String &ipOut) {
-  String upperTarget = targetMac;
-  upperTarget.toUpperCase();
-  bool found = false;
-
-  // Whole /24, since DHCP pools often sit above .50; stops at the first match.
-  pacedArpScan(1, 254, [&](const IPAddress &ip, const String &mac) {
-    String upperMac = mac;
-    upperMac.toUpperCase();
-    if (upperMac == upperTarget) {
-      ipOut = ip.toString();
-      found = true;
-      return false;
-    }
-    return true;
-  });
-
-  return found;
 }
 
 #endif

@@ -2,51 +2,227 @@
 
 > **Note:** This project was built by [Claude](https://claude.com/claude-code) (Anthropic's Claude Code), working iteratively with the project owner across design, implementation, review, and fixes.
 
-A Telegram bot running on an ESP8266, ESP32, or ESP32-C3 that remotely powers, wakes and checks machines: through relays wired to their power buttons or supplies, sense lines that read whether each machine is powered, and Wake-on-LAN packets. Built for managing remote/isolated machines where physical access isn't an option. The ESP is meant to run unattended, 24/7.
+A Telegram bot running on an ESP32, ESP32-C3 or ESP8266 that remotely powers, wakes and checks machines. It switches relays wired to their power supplies or power buttons, reads sense lines that show whether each machine is powered, and sends Wake-on-LAN packets. It is built for machines you can't physically reach, and the ESP is meant to run unattended, 24/7.
 
-## Features
+Only one Telegram account, set at build time, can give it commands.
 
-Only one authorized Telegram user ID can issue commands:
+## Contents
 
-- **Power channels (ESP32 / ESP32-C3):** up to five relay + sense-line pairs — `/on`, `/off`, `/tog`, `/pwstat`, `/bind`, `/unbind`
-- `/wol` — send a Wake-on-LAN magic packet
-- `/ping` — check whether a machine responds on the network
-- **Device registry (ESP32 / ESP32-C3):** named devices persisted in flash — `/scan`, `/add`, `/devices`, `/remove`, `/select`
-- `/extip` — report the external (WAN) IP of the ESP's network
-- `/uptime`, `/version`, `/alive`, `/restart` — diagnostics and control of the ESP itself
-- `/ledon` / `/ledoff` — toggle the ESP's onboard LED
-- `/ota` — enable OTA firmware updates for a 5-minute window
-- `/start`, `/help` — a short greeting, and the full command list (`/help power`, `/help net`, `/help devices`, `/help esp` for one topic)
+- [What it does](#what-it-does)
+- [Supported boards](#supported-boards)
+- [Setup](#setup)
+- [Wiring](#wiring)
+- [User manual](#user-manual)
+- [Behaviour you can rely on](#behaviour-you-can-rely-on)
+- [Troubleshooting](#troubleshooting)
+- [Project layout](#project-layout)
 
-ESP8266 has a reduced feature set: one relay, one sense line, and a single hardcoded target for `/wol` and `/ping`.
+## What it does
+
+| Area | Commands | Boards |
+|---|---|---|
+| Power channels: up to five relay + sense-line pairs | `/on`, `/off`, `/tog`, `/pwstat`, `/bind`, `/unbind` | ESP32, ESP32-C3 |
+| Network | `/wol`, `/ping`, `/extip` | all |
+| Device registry: named devices saved in flash | `/scan`, `/add`, `/devices`, `/remove`, `/select` | ESP32, ESP32-C3 |
+| The ESP itself | `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota` | all |
+| Help | `/start`, `/help` | all |
+
+The ESP8266 build is reduced: one relay, one sense line, and a single fixed target for `/wol` and `/ping`. See [ESP8266](#esp8266).
 
 ## Supported boards
 
-- ESP8266
-- ESP32
-- ESP32-C3 (tested on an ESP32-C3 Super Mini)
+| Board | Status |
+|---|---|
+| ESP32 | Fully tested, on a breadboard with LEDs on the relay pins and jumpers on the sense pins. Not yet tested with real relays and machines. |
+| ESP32-C3 (Super Mini) | Builds, boots and connects. The power channels are not yet tested on it. |
+| ESP8266 | Builds. Not tested since the move to PlatformIO. |
 
-Board detection and per-board differences (pin assignments, watchdog API, TLS root-cert setup, ICMP ping implementation) are handled automatically at compile time — no code changes needed when switching boards, only rewiring to match the pin table below.
+Board differences (pins, watchdog, TLS setup, ping) are handled at compile time. You pick the build environment for your board and wire it to match.
 
 ## Setup
 
-This is a [PlatformIO](https://platformio.org/) project. Libraries and board packages are declared in `platformio.ini` and downloaded automatically on the first build — nothing to install by hand.
+This is a [PlatformIO](https://platformio.org/) project. Libraries and board packages are declared in `platformio.ini` and downloaded on the first build.
 
-1. Install PlatformIO (the VS Code extension, or PlatformIO Core for the `pio` command line).
-2. Copy `src/secrets.h.example` to `src/secrets.h` and fill in your Wi-Fi credentials, Telegram bot token, your Telegram user ID, the target PC's MAC address, and its IP address.
-3. Wire the relays and sense lines per the pinout below for whichever board you're flashing.
-4. Build and flash the environment for your board — `esp32c3`, `esp32`, or `esp8266`:
+1. Install PlatformIO: the VS Code extension, or PlatformIO Core for the `pio` command line.
+2. Copy `src/secrets.h.example` to `src/secrets.h` and fill in:
+   - your Wi-Fi name and password,
+   - your Telegram bot token (from [@BotFather](https://t.me/BotFather)),
+   - your own Telegram user ID, the only account the bot will obey,
+   - on ESP8266 only, the target PC's MAC and IP address. ESP32 boards ignore these two; you add devices from Telegram.
+3. Wire the board as described under [Wiring](#wiring).
+4. Build and flash the environment for your board (`esp32`, `esp32c3` or `esp8266`):
    ```
-   pio run -e esp32c3 -t upload
+   pio run -e esp32 -t upload
    ```
-   If your exact dev board differs from the default for that environment, change its `board =` line in `platformio.ini`. The `esp32c3` environment sends Serial over the chip's native USB.
-5. Watch the Serial monitor (`pio device monitor`, 115200 baud) to confirm Wi-Fi connects and the bot sends "Bot is alive!" to your Telegram user ID.
+   If your dev board differs from the default for that environment, change its `board =` line in `platformio.ini`.
+5. Open the serial monitor (`pio device monitor`, 115200 baud). You should see the Wi-Fi join, the signal strength, "Telegram connected" and "Setup done", and the bot sends you "Bot is alive!".
+6. In Telegram, send `/start`.
 
 `src/secrets.h` is gitignored and must never be committed.
 
-The ESP32 and ESP32-C3 builds use a larger app partition (`min_spiffs.csv`, 4 MB flash assumed). A board that was previously flashed with the default partition table must be flashed once over USB before OTA updates will work with this firmware.
+**Flash layout:** the ESP32 and ESP32-C3 builds use a larger app partition (`min_spiffs.csv`, 4 MB flash assumed). A board previously flashed with the default layout must be flashed once over USB before OTA updates will work.
 
-### Project layout
+**Signal strength matters.** Aim for better than about −70 dBm where the board will live. On a weak link (−80 dBm and worse) replies took 10–15 seconds and the board occasionally restarted itself.
+
+## Wiring
+
+### ESP32 and ESP32-C3: five power channels
+
+Channel numbers are fixed. A channel can have a relay, a sense line, or both. `—` means that board has no pin for it.
+
+| Channel | Wired as | ESP32 relay | ESP32 sense | ESP32-C3 relay | ESP32-C3 sense |
+|---|---|---|---|---|---|
+| 1 | supply | IO23 | IO33 | GPIO4 | GPIO20 |
+| 2 | supply | IO22 | IO25 | GPIO3 | GPIO10 |
+| 3 | supply | IO21 | IO26 | GPIO1 | — |
+| 4 | button | IO19 | IO27 | GPIO0 | — |
+| 5 | button | IO18 | IO14 | — | GPIO7 |
+
+- **Supply channel:** the relay switches the machine's power supply. It stays on or off.
+- **Button channel:** the relay is wired across the machine's power button. Commands press it.
+- **Relays are active LOW:** the pin idles HIGH and goes LOW to energise the relay.
+- **Sense lines read LOW when the machine is on.** A MOSFET driven by the machine's 5 V pulls the pin to ground; the internal pull-up holds it HIGH otherwise.
+- **Status LED:** GPIO2 on ESP32, GPIO8 on ESP32-C3, active LOW.
+- **ESP32-C3:** GPIO8, GPIO9 and GPIO21 are deliberately not used for channels, because they affect boot or carry the boot log. As a result the C3 has no complete button channel.
+
+All of this describes the hardware, so it is set in `src/config.h` and changed by editing that file and reflashing:
+
+| Array in `config.h` | Meaning |
+|---|---|
+| `RELAY_PINS`, `SENSE_PINS` | GPIO per channel; `-1` if the channel has none |
+| `CHANNEL_WIRING` | `WIRING_SUPPLY` or `WIRING_BUTTON` per channel |
+| `RELAY_ACTIVE`, `SENSE_ACTIVE` | `ACTIVE_LOW` or `ACTIVE_HIGH` per channel |
+| `SUPPLY_NC` | `true` if a supply load is on the relay's normally-closed contact |
+
+> **Do not flash this firmware onto a board still wired for the old single-channel layout** (ESP32: relay on GPIO5, sense on GPIO18). GPIO18 is now a relay output; driving it against a sense circuit that pulls the line low can damage the pin.
+
+### ESP8266
+
+| Role | Pin | Notes |
+|---|---|---|
+| Status LED | GPIO2 | Active LOW |
+| Relay (`HWpin`) | GPIO5 | Idles HIGH, pulsed LOW to press the power button |
+| Sense (`PWpin`) | GPIO4 | Reads LOW when the PC is on |
+
+## User manual
+
+Send commands to your bot in Telegram. `/start` shows the everyday ones; `/help` shows all of them, and `/help power`, `/help net`, `/help devices` or `/help esp` shows one group. An unknown command gets "Unknown command".
+
+Everything in this section applies to ESP32 and ESP32-C3. The ESP8266 commands are listed [at the end](#esp8266-commands).
+
+### First steps
+
+1. **See what's on the network:** `/scan`. After about 8 seconds you get a numbered list.
+2. **Save a machine:** `/add nas #3` saves row 3 of that list under the name `nas`.
+3. **Tie it to a channel:** `/bind nas 1` if it is wired to channel 1.
+4. **Make it your default:** `/select nas`.
+5. **Use it:** `/pwstat`, `/on`, `/off`, `/wol`, `/ping`.
+
+You can skip the names entirely and use channel numbers: `/on 1`, `/pwstat 4`.
+
+### Targets
+
+Power commands act on a **target**:
+
+- a channel number, `1` to `5`, or
+- the name of a saved device that is bound to a channel.
+
+If you leave the target out, `/on`, `/off` and `/tog` act on the device you chose with `/select`. If nothing is selected, or the selected device has no channel bound, nothing happens and the bot says why. Every reply names the channel it acted on.
+
+### Power commands
+
+What a command does depends on how the channel is wired.
+
+| Command | Supply channel (1–3) | Button channel (4–5) |
+|---|---|---|
+| `/on [target]` | Switches the relay on and keeps it on. | Presses the power button, but only if the sense line shows the machine is off. |
+| `/off [target]` | Switches the relay off and keeps it off. | Presses the power button, but only if the sense line shows the machine is on. This asks the operating system to shut down; it is not a guarantee. |
+| `/off -f <target>` | Same as `/off`. | Hard power-off for a hung machine: holds the button for 5 seconds. Skipped if the machine already reads off. Always needs an explicit target. |
+| `/tog [target]` | Flips the relay. | Presses the button, whatever the current state. |
+
+- `/on` and `/off` are safe to repeat: if the machine is already in that state you get "Already on" or "Already off" and nothing moves.
+- On a button channel with no sense line, `/on` and `/off` are refused because the bot can't tell which way a press would go. Use `/tog`.
+- After any relay action, that channel refuses further actions for 5 seconds.
+
+**`/pwstat`** shows every channel, two lines each:
+
+```
+1 nas (selected)
+relay ON, sense ON
+
+4
+sense off
+```
+
+"relay" is the state of a supply relay. "sense" is what the machine itself reports. If a supply relay is ON but sense is off, the relay is closed and the machine still isn't powered. `/pwstat <target>` shows one channel with its wiring.
+
+**`/bind <name> <1-5>`** ties a saved device to a channel. **`/unbind <name>`** removes the tie. A channel holds one device at most, and neither command moves a relay.
+
+### Network commands
+
+- **`/wol`** sends a Wake-on-LAN packet to the selected device. It needs only the MAC address, so it works when the machine is off.
+- **`/ping`** checks whether the selected device answers. It sends five pings over about 5 seconds. It uses the saved IP address; if that has changed, add the device again.
+- **`/extip`** reports the external (WAN) IP address of the network the ESP is on.
+
+### Device registry
+
+Up to 10 named devices, saved in flash so they survive restarts.
+
+- **`/scan [start] [end]`** lists what answers on the ESP's own network. With no arguments it covers addresses `.1` to `.50` and takes about 8 seconds; `/scan 1 254` covers everything and takes about 40. It runs in the background: the bot confirms it has started, keeps answering other commands, and sends the list when it finishes. Only one scan runs at a time. Each row shows a number, the last part of the IP address and the MAC address, plus the name if you've already saved that device. Phones that are asleep can be missed; scan again.
+- **`/add <name> <what>`** saves a device. `<what>` is one of:
+  - `#3`: row 3 of the last scan. The list is forgotten at the next scan or restart.
+  - an IP address, such as `192.168.1.42`. The device must be on, so the ESP can read its MAC.
+  - a MAC address, such as `AA:BB:CC:DD:EE:FF`. The ESP searches the whole network in the background (up to about 40 seconds) and messages you when it's saved. If the machine is off it is saved with the MAC only, which is enough for `/wol`; add it again while it is on to give `/ping` an address.
+
+  Adding a name that already exists updates it. Names can't contain `<`, `>` or `&`, and can't be only digits.
+- **`/devices`** lists the saved devices with their channel, IP and MAC, and marks the selected one.
+- **`/remove <name>`** deletes one. It does not move a relay.
+- **`/select <name>`** sets the default target for `/wol`, `/ping`, `/on`, `/off` and `/tog`.
+
+**If a machine's IP address changes**, `/add` it again under the same name, by scan row, IP or MAC. `/wol` is unaffected, since it only uses the MAC.
+
+### The ESP itself
+
+- **`/alive`** replies "yuuup!" if the bot is running.
+- **`/uptime`** reports the time since the last boot.
+- **`/version`** reports when the firmware was built and for which board, and what the relay and sense pins read at the last boot (`E` = a relay pin stayed energised through the reset, `r` = released).
+- **`/restart`** restarts the ESP. Supply relays keep their state.
+- **`/ledon`**, **`/ledoff`** switch the onboard LED.
+- **`/ota`** opens a 5-minute window for a firmware update over Wi-Fi and replies with the ESP's IP address. Upload with:
+  ```
+  pio run -e esp32 -t upload --upload-port <that-ip>
+  ```
+  The bot messages you when the update starts and when it completes or fails. There is no password: the window can only be opened from your Telegram account, but anyone on the same network could upload during those 5 minutes.
+
+### ESP8266 commands
+
+`/wol`, `/ping`, `/extip`, `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota`, `/start` and `/help` work as above, with `/wol` and `/ping` always aimed at the MAC and IP in `secrets.h`. In place of the power channels it has:
+
+- **`/hwtog`** pulses the single relay, then reports the power state.
+- **`/pwstat`** reports the power state.
+
+## Behaviour you can rely on
+
+- **Commands sent while the bot was offline are thrown away**, not run when it comes back. A stale `/off` can't fire after a restart.
+- **A button relay is never left pressed.** Every press ends released, and none is energised at boot.
+- **Supply relays survive restarts.** The ESP restarts itself every 10 hours, and after a fault. Relay pins are latched through that, and through `/restart`, so a supply stays as it was.
+- **A power cut to the ESP, or its reset button, does release the relays** until it has booted and restored them. A supply that must never lose power should go through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel.
+- **The watchdog restarts a stuck ESP** within 8 seconds.
+- **Wi-Fi is rechecked every 30 seconds** and rejoined if it has dropped.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| No reply to a command you just changed or added | A literal `<`, `>` or `&` in the reply text. Telegram silently drops such messages. |
+| Replies take 10 seconds or more | Weak Wi-Fi. Check the "Signal" line in the serial log at boot. |
+| `/scan` misses a device that `/ping` reaches | Run it again. On a network that drops fast broadcast traffic, raise `ARP_REQUEST_GAP_MS` in `config.h`. |
+| `/ping` says "not connected" and the serial log shows `ping_sock: send error=0` | The target isn't on the network. The log line is noise. |
+| Two boards answer erratically | They share one bot token. Run one at a time, or give each its own token. |
+| OTA upload fails on a board flashed before this version | The partition layout changed. Flash once over USB. |
+| No serial output from an ESP32-C3 | Its Serial goes over the chip's native USB port, not a UART adapter. |
+
+## Project layout
 
 | Path | Contents |
 |---|---|
@@ -56,98 +232,4 @@ The ESP32 and ESP32-C3 builds use a larger app partition (`min_spiffs.csv`, 4 MB
 | `legacy/WoL/` | The original Arduino IDE sketch, kept for reference and no longer developed |
 | `docs/` | Architecture, platform notes and build details |
 
-## Pinout
-
-### ESP32 and ESP32-C3: five power channels
-
-Channel numbers are fixed. A channel can have a relay, a sense line, or both; `—` means that board has no pin for it.
-
-| Channel | ESP32 relay | ESP32 sense | ESP32-C3 relay | ESP32-C3 sense |
-|---|---|---|---|---|
-| 1 | IO23 | IO33 | GPIO4 | GPIO20 |
-| 2 | IO22 | IO25 | GPIO3 | GPIO10 |
-| 3 | IO21 | IO26 | GPIO1 | — |
-| 4 | IO19 | IO27 | GPIO0 | — |
-| 5 | IO18 | IO14 | — | GPIO7 |
-
-- **Status LED:** GPIO2 on ESP32, GPIO8 on ESP32-C3, active LOW.
-- **Channels 1–3 are supply relays** (the relay switches the machine's supply). **Channels 4–5 are button relays** (the relay is across the machine's power button).
-- **Relays** are active LOW: the pin idles HIGH and goes LOW to energise the relay.
-- **Sense lines** read "LOW = powered on" with the internal pull-up enabled: a MOSFET driven by the machine's 5 V pulls the GPIO to ground.
-- All of this describes the hardware, so it is set in `src/config.h` (`CHANNEL_WIRING`, `RELAY_ACTIVE`, `SENSE_ACTIVE`, `SUPPLY_NC`, and the pin arrays). For a different board revision, edit those arrays and reflash.
-- On the ESP32-C3, GPIO8, GPIO9 and GPIO21 are deliberately not used for channels: they affect boot or carry the boot log.
-
-**Do not flash this firmware onto a board still wired for the old single-channel layout** (ESP32: relay on GPIO5, sense on GPIO18). GPIO18 is now a relay *output*; driving it against a sense circuit that pulls the line low can damage the pin.
-
-### ESP8266: one relay, one sense line
-
-| Role | Pin | Notes |
-|---|---|---|
-| `ledPin` | GPIO2 | Onboard status LED, active LOW |
-| `HWpin` | GPIO5 | Idles HIGH, pulsed LOW to press the power button |
-| `PWpin` | GPIO4 | Reads LOW when the PC is powered on |
-
-## User manual
-
-### Power channels (ESP32 / ESP32-C3)
-
-A **target** is a channel number (`1`–`5`) or the name of a saved device bound to a channel. If you leave the target out, `/on`, `/off` and `/tog` act on the device chosen with `/select`, the same as `/wol` and `/ping`; if nothing is selected, or that device has no channel bound, nothing happens and the bot says why. Every reply names the channel it acted on.
-
-What a command does depends on how the channel is wired:
-
-| Command | Button channel (4, 5) | Supply channel (1, 2, 3) |
-|---|---|---|
-| `/on [target]`, `/off [target]` | Checks the sense line and presses the power button only if the machine isn't already in that state. `/off` is a request to the operating system, not a guarantee. | Sets the relay and keeps it. The state is saved and restored at boot. |
-| `/off -f <target>` | Hard power-off: holds the button for 5 seconds, for a hung machine. Skipped if the sense line already reads off. Always needs an explicit target. | Same as `/off`. |
-| `/tog [target]` | Presses the button, whatever the current state. | Flips the relay. |
-
-- **`/pwstat [target]`** — with no target, one line per channel: the bound device, the supply relay state, and what the sense line reads. With a target, that one channel in full.
-- **`/bind <name> <1-5>`**, **`/unbind <name>`** — attach or detach a saved device's name to a channel. A channel holds one device at most.
-
-Safety behaviour:
-
-- **5-second cooldown per channel** between relay actions, so a repeated message can't switch a machine on and straight back off.
-- **Removing or unbinding a device never moves a relay.** State belongs to the channel.
-- **A button relay is never energised at boot.**
-- **Resets:** the ESP restarts itself every 10 hours and after any fault. Relay pins are latched through such a restart, so supply relays stay as they were. A power cycle of the ESP, or its reset button, does release them for a moment; a supply that must never lose power should be wired through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel in `config.h`.
-
-### Network
-
-- **`/wol`** — sends a Wake-on-LAN magic packet to the selected device (ESP8266: the MAC in `secrets.h`). WOL only needs a MAC, so it is unaffected by the device's IP changing.
-- **`/ping`** — checks whether the selected device responds (ESP8266: the IP in `secrets.h`). It uses the saved IP; if that has drifted, `/add` the device again.
-
-### Power control on ESP8266
-
-- **`/hwtog`** — pulses the single relay, then reports the power state.
-- **`/pwstat`** — reports the power state.
-
-### Diagnostics
-
-- **`/extip`** — reports the external (WAN) IP address of the network the ESP is connected to.
-- **`/uptime`** — reports time since boot, as `Xd Xh Xm Xs`.
-- **`/version`** — reports when the running firmware was built and for which board, and what the relay and sense pins read at the last boot.
-- **`/restart`** — restarts the ESP.
-- **`/alive`** — a simple liveness check; replies "yuuup!" if the bot is running.
-
-### Device registry (ESP32 / ESP32-C3 only)
-
-This replaces the old single hardcoded target device with a named registry of network devices, so you can track more than one machine and recover from DHCP IP drift without reflashing. Storage is in flash (NVS), so it survives reboots; capped at 10 saved devices.
-
-- **`/scan [start] [end]`** — scans a range of addresses on the ESP's own subnet via ARP requests (fast, and finds devices that don't respond to ping). With no arguments, scans `.1`–`.50`, which takes about 8 seconds; both values must be between 1 and 254, and the full range takes about 40 seconds, during which the bot answers nothing else. Replies with a numbered list of last octet and MAC; a row that matches a saved device also shows its name. Nothing is saved automatically. The list is kept until the next scan or restart so rows can be saved by number.
-- **`/add <name> <ip, mac or #row>`** — saves a device under a name you choose. Give it a row of the last scan (e.g. `/add livingroom-pc #3`), or an IP (e.g. `/add livingroom-pc 192.168.1.42`) — the ESP sends one ARP request to resolve its MAC —, or a MAC address (e.g. `/add livingroom-pc AA:BB:CC:DD:EE:FF`) — the ESP scans the whole subnet (`.1`–`.254`, up to about 40 seconds, stopping as soon as it is found) to find which device currently has that MAC and recovers its IP. If the machine is off and can't be found, a new device is still saved with its MAC only, so `/wol` works; add it again while it is on to give `/ping` an IP. Device names can't contain `<`, `>`, or `&`, and can't be only digits (a bare number always means a channel).
-- **`/devices`** — a numbered list of every saved device (name, bound channel, IP, MAC), marking the selected one.
-- **`/remove <name>`** — deletes a saved device.
-- **`/select <name>`** — sets which saved device `/wol`, `/ping`, and target-less `/on`, `/off` and `/tog` act on.
-
-**Recovering from IP drift:** since `/wol` only needs a MAC and `/ping` uses whatever IP was last saved, if a device's IP changes (new DHCP lease) just `/add` it again by the same name and its stored IP updates in place — or `/add` it again by MAC to have the ESP re-locate it on the network automatically.
-
-### ESP controls
-
-- **`/ledon`** / **`/ledoff`** — toggle the ESP's onboard LED.
-- **`/ota`** — opens a 5-minute window during which the device accepts an OTA firmware update (`pio run -e <env> -t upload --upload-port <device-ip>`). Replies with the device's current IP. No password is required, so only trigger this on a network you trust during that window. You'll get a Telegram message when the update starts, and another when it completes or fails.
-
-## Notes
-
-- Board-independent logic has unit tests (`pio test -e native`). Everything that touches hardware or the network is verified manually on real boards.
-- On boot, any Telegram messages sent while the bot was offline are discarded rather than executed, so a queued command from before a restart won't fire unexpectedly.
-- WiFi reconnection is actively monitored (checked every 30 seconds) as defense-in-depth against known gaps in the platform's built-in auto-reconnect behavior.
+Board-independent logic is unit-tested. Everything that touches hardware or the network is verified by hand on real boards.

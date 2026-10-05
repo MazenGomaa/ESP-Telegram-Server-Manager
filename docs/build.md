@@ -4,9 +4,9 @@
 
 ```
 pio test -e native              # unit tests for lib/core, on the PC, no board needed
-pio run -e esp32c3              # compile one environment (also: esp32, esp8266)
-pio run -e esp32c3 -t upload    # flash over USB
-pio run -e esp32c3 -t upload --upload-port <device-ip>   # OTA, after sending /ota to the bot
+pio run -e esp32                # compile one environment (also: esp32c3, esp8266)
+pio run -e esp32 -t upload --upload-port COM12            # flash over USB
+pio run -e esp32 -t upload --upload-port <device-ip>     # OTA, after sending /ota to the bot
 pio device monitor              # serial monitor, 115200 baud
 ```
 
@@ -17,16 +17,27 @@ To run a single test, filter by name: `pio test -e native -f test_core`.
 - **Libraries are fetched automatically** from `lib_deps`: `AsyncTelegram2`, `WakeOnLan`, and `ESPping` (ESP8266 only). `ArduinoOTA`, `Preferences` and the ESP-IDF/lwIP headers come with the platform packages.
 - **ESP32 environments are pinned to the pioarduino platform** (arduino-esp32 core 3.x), not the official `platformio/espressif32` (still core 2.x). The project was hardware-tested on core 3.x. Don't switch platforms casually.
 - **`board =` values are generic defaults** (`esp32-c3-devkitm-1`, `esp32dev`, `nodemcuv2`). Confirm the real dev board with whoever is flashing.
-- **Native-USB-only boards** such as the C3 Super Mini need the USB CDC `build_flags` in `platformio.ini` for Serial output.
+- **The `esp32c3` environment sends Serial over the chip's native USB** (`ARDUINO_USB_CDC_ON_BOOT`), because the C3 Super Mini has no USB-UART chip and GPIO20/21 are channel pins.
 - **A build needs `src/secrets.h`**, which is gitignored. If it's missing, copy `src/secrets.h.example` to it. Placeholder values are enough for a compile check.
 - **ESP32 partition table is `min_spiffs.csv`**: 1.9 MB app slots with OTA kept, assuming 4 MB flash. A device still on the default table must be flashed once over USB; a partition table can't be changed by OTA.
 
 ## Verification
 
-- Native tests cover `lib/core/` only: parsing, validation, formatting, and (once added) channel logic.
+- Native tests cover `lib/core/` only: channel behaviour, scan pacing, STUN packets, parsing, validation and formatting.
 - Telegram, Wi-Fi, ARP, NVS and real GPIO behaviour can only be verified on hardware, by the owner.
 - After any code change: run the native tests and compile all three environments.
 - **Never run an `upload` target unless asked.**
+
+## Checking behaviour on a connected board
+
+The bot can only be driven from the owner's Telegram account, but a lot can be verified without it, through the serial port:
+
+- **Boot log.** Reset the board and read Serial: it prints the relay and sense pins as found at boot, the Wi-Fi signal, the last reset reason, the Telegram connect time and "Setup done". A watchdog reset or a crash shows up here.
+- **Per-message timing.** Every handled message prints `[msg] t=... age=...s handled in ...ms rssi=...`: how late it arrived, how long the handler ran, and the signal.
+- **Temporary boot-time experiments.** To test a hypothesis about the network or the chip, add a clearly marked temporary block to `setup()` that runs the real code (or a variation) and prints the result, flash, read Serial, then remove it and reflash. The scan loss, the pad-hold tests and the ping errors in [platform-notes.md](platform-notes.md) were all settled this way. Clear cached state first (for example the ARP cache) or repeated runs will look better than they are.
+- **Opening the port resets a board with a USB-UART adapter** (the ESP32) unless DTR and RTS are held low. Reading the port while `pio` uploads, or while another program has it, fails with "Access is denied".
+
+The owner's boards: the ESP32 appears as a CH9102 serial port (COM12 so far), the ESP32-C3 as an Espressif USB device (COM13 so far). Check with `pio device list`.
 
 ## The owner's Windows machine
 

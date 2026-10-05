@@ -105,8 +105,10 @@ static String toString(const std::string &s) {
 }
 
 // Telegram rejects messages over 4096 characters. Long replies are sent in
-// several messages, split on line boundaries.
-static void sendLong(TBMessage &msg, const String &text) {
+// several messages, split on line boundaries. They go to the owner directly
+// rather than as a reply to a message, because the result of a background
+// scan arrives after the command that asked for it has returned.
+static void sendLong(const String &text) {
   const unsigned int LIMIT = 3500;
   unsigned int start = 0;
   while (start < text.length()) {
@@ -115,7 +117,7 @@ static void sendLong(TBMessage &msg, const String &text) {
       int newline = text.lastIndexOf('\n', start + LIMIT);
       end = (newline > (int)start) ? (unsigned int)newline + 1 : start + LIMIT;
     }
-    bot.sendMessage(msg, text.substring(start, end));
+    bot.sendTo(MY_ID, text.substring(start, end));
     feedWatchdog();
     start = end;
   }
@@ -286,26 +288,18 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
     if (state == "") state = c.hasRelay(ch) ? "state unknown" : "not connected";
     all += state + "\n";
   }
-  sendLong(msg, all);
+  sendLong(all);
 }
 
-// /scan: numbered list of what answered. A row whose MAC belongs to a saved
-// device also shows that device's name.
-static void scanCommand(TBMessage &msg, const String &text) {
-  int startOctet = 1;
-  int endOctet = 50;
-  if (!core::parseScanRange(text.substring(5).c_str(), startOctet, endOctet)) {
-    bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
-    return;
-  }
-  unsigned long seconds = ((endOctet - startOctet + 1) * ARP_REQUEST_GAP_MS + ARP_REPLY_WAIT_MS + 999) / 1000;
-  bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + ", about " + String(seconds) + " seconds...");
-  const std::vector<ScanEntry> &found = scanNetwork(startOctet, endOctet);
-  if (found.empty()) {
-    bot.sendMessage(msg, "No devices found.");
-    return;
-  }
+static const char *const SCAN_BUSY = "A scan is already running. Wait for it to finish.";
 
+// Sends the result of a full scan: a numbered list of what answered. A row
+// whose MAC belongs to a saved device also shows that device's name.
+static void reportScan(const std::vector<ScanEntry> &found) {
+  if (found.empty()) {
+    bot.sendTo(MY_ID, "Scan finished: no devices found.");
+    return;
+  }
   IPAddress me = WiFi.localIP();
   String list = "Found " + String(found.size()) + " on " + String(me[0]) + "." + String(me[1]) + "." + String(me[2]) + ".x\n\n";
   for (size_t i = 0; i < found.size(); i++) {
@@ -315,7 +309,27 @@ static void scanCommand(TBMessage &msg, const String &text) {
     list += "\n";
   }
   list += "\nSave one with /add &lt;name&gt; #&lt;number&gt;";
-  sendLong(msg, list);
+  sendLong(list);
+}
+
+// /scan runs in the background: this only starts it. The list is sent when
+// the scan ends, and the bot keeps answering other commands meanwhile.
+static void scanCommand(TBMessage &msg, const String &text) {
+  int startOctet = 1;
+  int endOctet = 50;
+  if (!core::parseScanRange(text.substring(5).c_str(), startOctet, endOctet)) {
+    bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
+    return;
+  }
+  bool started = startScan(startOctet, endOctet, "", [](const std::vector<ScanEntry> &found, const ScanEntry *) {
+    reportScan(found);
+  });
+  if (!started) {
+    bot.sendMessage(msg, SCAN_BUSY);
+    return;
+  }
+  bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + ", about " +
+                           String(scanSeconds(startOctet, endOctet)) + " seconds. I'll send the list when it's done.");
 }
 
 static void bindCommand(TBMessage &msg, const std::vector<std::string> &args) {
@@ -388,18 +402,27 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
       bot.sendMessage(msg, "Invalid MAC address. Expected format: AA:BB:CC:DD:EE:FF");
       return;
     }
-    bot.sendMessage(msg, "Scanning for device with MAC " + target + "...");
-    String foundIp;
-    if (findIPByMAC(target, foundIp)) {
-      bot.sendMessage(msg, saveDevice(name, foundIp, target) ? String("Added " + name + ": " + foundIp + " / " + target) : fullMessage);
-    } else if (deviceExists(name)) {
-      bot.sendMessage(msg, "Could not find that MAC on the network right now. The existing entry for " + name + " was left unchanged.");
-    } else {
-      // A machine that is off can't answer the scan, but /wol only needs the MAC.
-      bot.sendMessage(msg, saveDevice(name, "", target)
-                               ? String("Added " + name + " with MAC " + target + " only: it was not found on the network right now. /wol will work; /add it again while it is on so /ping has an IP.")
-                               : fullMessage);
+    // Looking for a MAC means sweeping the whole /24, which takes a while,
+    // so it runs in the background and the device is saved when it ends.
+    bool started = startScan(1, 254, target, [name, target, fullMessage](const std::vector<ScanEntry> &, const ScanEntry *match) {
+      if (match != nullptr) {
+        String ip = match->ip.toString();
+        bot.sendTo(MY_ID, saveDevice(name, ip, target) ? String("Added " + name + ": " + ip + " / " + target) : fullMessage);
+      } else if (deviceExists(name)) {
+        bot.sendTo(MY_ID, "Could not find " + target + " on the network right now. The existing entry for " + name + " was left unchanged.");
+      } else {
+        // A machine that is off can't answer the scan, but /wol only needs the MAC.
+        bot.sendTo(MY_ID, saveDevice(name, "", target)
+                              ? String("Added " + name + " with MAC " + target + " only: it was not found on the network right now. /wol will work; /add it again while it is on so /ping has an IP.")
+                              : fullMessage);
+      }
+    });
+    if (!started) {
+      bot.sendMessage(msg, SCAN_BUSY);
+      return;
     }
+    bot.sendMessage(msg, "Looking for " + target + " on the network, up to " + String(scanSeconds(1, 254)) +
+                             " seconds. I'll confirm when " + name + " is saved.");
   } else if (target.indexOf('.') >= 0) {
     IPAddress ip;
     if (!ip.fromString(target)) {
@@ -523,7 +546,7 @@ void handleNewMessage(TBMessage &msg) {
     addCommand(msg, args);
   }
   else if (text == "/devices") {
-    sendLong(msg, listDevices());
+    sendLong(listDevices());
   }
   else if (cmd == "/remove") {
     if (args.size() != 2) {

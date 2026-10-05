@@ -22,6 +22,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include "arp.h"
 #include "channels_hw.h"
+#include "scan.h"
 #endif
 
 unsigned long previousReset;
@@ -120,6 +121,9 @@ void setup() {
 
 void loop() {
   handleOTA();
+#if defined(ARDUINO_ARCH_ESP32)
+  handleScan();
+#endif
 
   TBMessage msg;
   if (bot.getNewMessage(msg)) {

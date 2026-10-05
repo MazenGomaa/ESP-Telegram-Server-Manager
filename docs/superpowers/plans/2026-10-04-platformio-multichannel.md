@@ -1,6 +1,9 @@
 # PlatformIO restructure + multi-channel power control — agreed plan
 
-Date: 2026-10-04. Status: agreed with the project owner; stage 1 in progress.
+Date: 2026-10-04. Status as of 2026-10-06: **ESP32 complete** and tested by the
+owner on a breadboard (LEDs and jumpers, not yet real relays and machines).
+ESP32-C3 is next. Sections 3 and 4 and decisions D1, D5, D10 and D11 were
+revised along the way; each revision is marked where it applies.
 
 This is the single record of what was decided. If something later seems to
 conflict with it, this file wins until the owner changes it — update the file
@@ -171,9 +174,23 @@ that stage on hardware and says so.**
   sense pins read at the last boot.
 - At boot with no Wi-Fi, the join is retried in place every 30 s; the chip is
   restarted only after 10 minutes.
+- `/scan` and `/add <name> <mac>` run in the background (2026-10-06): the
+  command replies at once and the result follows as a separate message. This
+  restores rule R2, which the paced 39 s full-range scan had broken.
 - **Still open:** AsyncTelegram2's blocking reconnect under the 8 s watchdog
   (section 6a). Pad hold was verified through a watchdog reset on the
   ESP32, so this is now a brief outage of the bot rather than a relay risk.
+
+## 6c. Left for the ESP32-C3
+
+- Flash the current firmware and run the same checks as on the ESP32.
+- Verify pad hold across a software restart and a watchdog reset.
+- Decide what to do about its pin map: channels 3 and 4 have no sense line
+  and channel 5 has no relay, so with channels 4-5 wired as buttons the C3
+  has no complete button channel. `CHANNEL_WIRING` is currently shared by
+  both boards.
+- The C3 reset-looped at boot in stage 1 on a weak Wi-Fi link; confirm it is
+  stable on the stronger network.
 
 ## 7. Deferred (not in this round)
 
