@@ -50,7 +50,9 @@ A reset returns every GPIO to a floating input until `setup()` runs, which would
 - **Verified on the ESP32 on 2026-10-05:** a pin latched LOW stayed LOW through `ESP.restart()`; a write to it was ignored until `gpio_hold_dis()`.
 - **A held pin ignores `pinMode` and `digitalWrite`.** To change it: write the new level, then `gpio_hold_dis()` (the pin takes the already-written level, so it never floats), then `gpio_hold_en()` again. `driveRelay()` does exactly this; keep that order.
 - **Hold is not expected to survive power-on or the EN/reset button**, which reset the RTC domain that stores the latch. Not tested with a relay energised.
-- **Not yet verified:** the ESP32-C3, and a watchdog-triggered reset.
+- **Also verified through a watchdog reset** (2026-10-05): a relay pin latched energised, the loop deliberately hung, the task watchdog reset the chip, and the pin was still energised at the next boot.
+- **Consequence for button relays:** if the chip resets in the middle of a press, the button stays pressed through the reset until `setupChannels()` releases it, which is the first thing `setup()` does. A button relay is never left energised after boot.
+- **Not yet verified:** the ESP32-C3.
 - **Reading a relay pin at boot with a pull-up proves nothing.** Anything on the pin (an LED, a relay module input) can outweigh the weak internal pull. The boot snapshot instead writes the released level and reads back: a latched pad ignores the write.
 
 ## ARP requests sent in a burst mostly go unanswered

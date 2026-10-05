@@ -95,6 +95,13 @@ void setup() {
   Serial.println(" OK");
   Serial.print("\nWiFi connected. IP address:\t");
   Serial.println(WiFi.localIP());
+  Serial.printf("Signal: %d dBm. Last reset reason: %d\n", WiFi.RSSI(),
+#if defined(ARDUINO_ARCH_ESP32)
+                (int)esp_reset_reason()
+#else
+                (int)ESP.getResetInfoPtr()->reason
+#endif
+  );
 
   WOL.calculateBroadcastAddress(WiFi.localIP(), WiFi.subnetMask());
 
@@ -116,7 +123,14 @@ void loop() {
 
   TBMessage msg;
   if (bot.getNewMessage(msg)) {
+    // Timing line for diagnosing slow replies: how old the message was when
+    // it reached us (Telegram's timestamp vs. our NTP clock) and how long
+    // the handler ran.
+    unsigned long handleStart = millis();
+    long age = (long)time(nullptr) - (long)msg.date;
     handleNewMessage(msg);
+    Serial.printf("[msg] t=%lus age=%lds handled in %lums rssi=%d\n", handleStart / 1000, age,
+                  millis() - handleStart, WiFi.RSSI());
   }
 
   if (millis() - lastWifiCheck > 30000) {

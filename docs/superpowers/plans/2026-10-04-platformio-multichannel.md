@@ -172,8 +172,8 @@ that stage on hardware and says so.**
 - At boot with no Wi-Fi, the join is retried in place every 30 s; the chip is
   restarted only after 10 minutes.
 - **Still open:** AsyncTelegram2's blocking reconnect under the 8 s watchdog
-  (section 6a). With pad hold a watchdog reset no longer moves a relay, so
-  this is now a brief outage of the bot rather than a relay risk.
+  (section 6a). Pad hold was verified through a watchdog reset on the
+  ESP32, so this is now a brief outage of the bot rather than a relay risk.
 
 ## 7. Deferred (not in this round)
 
@@ -183,5 +183,6 @@ that stage on hardware and says so.**
   of 11 live hosts, 0 answered a NetBIOS name query and 1 answered an mDNS
   reverse lookup; the router does not answer reverse DNS. Low yield on this
   network, so only saved-device names are shown for now.
-- Verify pad hold on the ESP32-C3, and across a watchdog reset.
+- Verify pad hold on the ESP32-C3. (Verified on the ESP32 across both a
+  software restart and a watchdog reset.)
 - Inline keyboard buttons.
