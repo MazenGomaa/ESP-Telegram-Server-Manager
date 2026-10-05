@@ -37,7 +37,21 @@ PlatformIO puts `src/` on the include path ahead of the SDK, so a local `ping.h`
 
 Seen on the ESP32-C3 on 2026-10-04: the chip reset in a loop about 8 s after boot, with the task watchdog naming `loopTask`. `setup()` never fed the watchdog during the Wi-Fi wait, and `bot.begin()` (blocking TLS connect plus a reply wait of up to 10 s inside AsyncTelegram2) can't be fed at all. A slow Wi-Fi join plus a slow connect exceeded 8 s. Fixed by running `setup()` under a 60 s boot watchdog and switching to 8 s afterwards. Which call was the slow one was not pinned down; after the fix `bot.begin()` measured about 1 s on both boards.
 
-The same library call also runs when the bot reconnects at run time, under the 8 s watchdog. A slow reconnect there would cause a watchdog reset. This is not yet handled.
+The same library call also runs when the bot reconnects at run time. That is the next section.
+
+## A Telegram reconnect can block the loop for a long time
+
+Seen on the ESP32-C3 on 2026-10-06, and very likely the cause of an unexplained restart on the ESP32 on a weak link the day before: the board restarted while only `/ledon` and `/ledoff` were being sent, and `/version` reported the task watchdog. The handlers themselves ran in 2-3 ms.
+
+`bot.getNewMessage()` reconnects when the connection to Telegram has dropped, by calling `connect()` on the TLS client. In arduino-esp32's `NetworkClientSecure` that call blocks, with defaults of **30 s** for the TCP connect and socket I/O and **120 s** for the TLS handshake. Under an 8 s watchdog, any reconnect slower than 8 s reset the chip.
+
+What the firmware does now:
+
+- `secured_client.setTimeout(TELEGRAM_IO_TIMEOUT_MS)` (5 s; milliseconds) and `secured_client.setHandshakeTimeout(TELEGRAM_HANDSHAKE_TIMEOUT_S)` (8 s; **seconds**, note the different unit).
+- The run-time watchdog is 30 s, above DNS + connect + handshake.
+- `loop()` logs `[slow] Telegram poll blocked for ...ms` whenever a poll takes over 2 s.
+
+A failed reconnect now costs a pause of a few seconds and a retry, not a restart. Relay pins were already safe across a watchdog reset because of pad hold. If `WDT_RUN_TIMEOUT_S` is ever lowered, lower these two limits with it.
 
 ## Plain HTTP can be hijacked by the ISP
 
@@ -52,7 +66,7 @@ A reset returns every GPIO to a floating input until `setup()` runs, which would
 - **Hold is not expected to survive power-on or the EN/reset button**, which reset the RTC domain that stores the latch. Not tested with a relay energised.
 - **Also verified through a watchdog reset** (2026-10-05): a relay pin latched energised, the loop deliberately hung, the task watchdog reset the chip, and the pin was still energised at the next boot.
 - **Consequence for button relays:** if the chip resets in the middle of a press, the button stays pressed through the reset until `setupChannels()` releases it, which is the first thing `setup()` does. A button relay is never left energised after boot.
-- **Not yet verified:** the ESP32-C3.
+- **Verified on the ESP32-C3 too** (2026-10-06), through both a software restart and a watchdog reset.
 - **Reading a relay pin at boot with a pull-up proves nothing.** Anything on the pin (an LED, a relay module input) can outweigh the weak internal pull. The boot snapshot instead writes the released level and reads back: a latched pad ignores the write.
 
 ## ARP requests sent in a burst mostly go unanswered
@@ -69,6 +83,14 @@ The cause was not pinned down; the pattern fits something on the network limitin
 ## `ping_sock: send error=0` means the target is absent
 
 ESP-IDF's ping prints `E ping_sock: send error=0` twice during a `/ping` of a host that is not on the network. Checked on the ESP32 on 2026-10-06: pinging the gateway printed nothing; pinging two unused addresses printed it for the 4th and 5th packet each time. lwIP queues at most 3 packets (`ARP_QUEUE_LEN`) while it waits for the target's MAC, so with no ARP answer the first three are queued and the last two are refused. It is noise, not a fault, and `/ping` correctly reports "not connected".
+
+## One Telegram message per poll
+
+AsyncTelegram2 asks for `"limit":1` on every `getUpdates`, so the bot receives at most one message per polling interval. At the original 3 s interval, a run of commands queued up: a capture on 2026-10-06 shows messages arriving 6, 9, 14 ... 27 seconds after they were sent, each handled in 2-3 ms. `loop()` now switches to `BOT_FAST_MTBS` (500 ms) for `BOT_FAST_WINDOW_MS` (30 s) after any message and back to `BOT_MTBS` (3 s) when idle. With that, a burst was handled at several commands per second with no poll taking over 150 ms.
+
+## ESP32-C3 Super Mini pins
+
+The header exposes GPIO0-10, 20 and 21. GPIO9 (BOOT button; LOW at reset = download mode) and GPIO21 (the ROM prints the boot log on it) are unused, and GPIO8 is the onboard LED. GPIO2 is a strapping pin that must not be LOW at reset: it is used only as a relay output (relay 5, a button relay), never as a sense input, and nothing may pull it to ground. The five sense inputs are on pins with no boot role (20, 10, 6, 5, 7). The reasoning is repeated next to the pin arrays in `config.h`.
 
 ## Power saving is deliberately not used
 

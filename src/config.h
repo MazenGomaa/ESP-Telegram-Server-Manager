@@ -11,12 +11,22 @@
 //   --------|-------------|-------------|----------|---------
 //      1    |     23      |     33      |    4     |    20
 //      2    |     22      |     25      |    3     |    10
-//      3    |     21      |     26      |    1     |    -
-//      4    |     19      |     27      |    0     |    -
-//      5    |     18      |     14      |    -     |    7
+//      3    |     21      |     26      |    1     |    6
+//      4    |     19      |     27      |    0     |    5
+//      5    |     18      |     14      |    2     |    7
 //
-// C3: GPIO9, GPIO8 and GPIO21 are deliberately unused for channels (boot
-// strapping pins / boot-log pin). GPIO8 remains the status LED.
+// ESP32-C3 Super Mini: the header brings out GPIO0-10, 20 and 21. Three of
+// them constrain what may be connected:
+//   GPIO9  strapping pin with the BOOT button: LOW at reset means download
+//          mode. Not used.
+//   GPIO8  strapping pin and the onboard LED. Kept as the status LED.
+//   GPIO21 UART TX: the ROM prints the boot log on it at every reset. Not used.
+//   GPIO2  strapping pin that must not be LOW at reset. It is safe as a
+//          relay OUTPUT, because an active-low relay input idles HIGH and the
+//          pin floats during reset; it must never be a sense input, which a
+//          powered machine would pull LOW. It carries relay 5, a button
+//          relay, so it is only ever energised for a moment.
+// Sense inputs are therefore all on pins with no boot role: 20, 10, 6, 5, 7.
 //
 // ESP8266 has a single relay (HWpin) and a single sense line (PWpin).
 
@@ -26,8 +36,8 @@
   #define PWpin  4
 #elif defined(CONFIG_IDF_TARGET_ESP32C3)
   #define ledPin 8
-  const int8_t RELAY_PINS[5] = {4, 3, 1, 0, -1};
-  const int8_t SENSE_PINS[5] = {20, 10, -1, -1, 7};
+  const int8_t RELAY_PINS[5] = {4, 3, 1, 0, 2};
+  const int8_t SENSE_PINS[5] = {20, 10, 6, 5, 7};
 #elif defined(ARDUINO_ARCH_ESP32)
   #define ledPin 2
   const int8_t RELAY_PINS[5] = {23, 22, 21, 19, 18};
@@ -63,10 +73,23 @@ const uint8_t SENSE_ACTIVE[5]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LO
 const bool    SUPPLY_NC[5]      = {false, false, false, false, false};
 #endif
 
-const unsigned long BOT_MTBS = 3000;        // mean time between scan messages
+// Telegram is polled, one message per poll. Idle, the bot polls every
+// BOT_MTBS. After a message arrives it polls every BOT_FAST_MTBS for
+// BOT_FAST_WINDOW_MS, so a run of commands is answered promptly.
+const unsigned long BOT_MTBS = 3000;
+const unsigned long BOT_FAST_MTBS = 500;
+const unsigned long BOT_FAST_WINDOW_MS = 30000;
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
 const unsigned long WDT_BOOT_TIMEOUT_S = 60;    // watchdog timeout while setup() runs (ESP32/C3)
-const unsigned long WDT_RUN_TIMEOUT_S = 8;      // watchdog timeout once loop() is running
+// The run-time watchdog must be longer than the longest single blocking call
+// in loop(). That is a Telegram reconnect inside AsyncTelegram2: DNS lookup,
+// then a TCP connect (up to TELEGRAM_IO_TIMEOUT_MS), then a TLS handshake (up
+// to TELEGRAM_HANDSHAKE_TIMEOUT_S). The library's own defaults are 30 s and
+// 120 s, which no sensible watchdog could cover, so both are bounded here.
+const unsigned long WDT_RUN_TIMEOUT_S = 30;            // watchdog timeout once loop() is running (ESP32/C3)
+const unsigned long TELEGRAM_IO_TIMEOUT_MS = 5000;     // TCP connect and socket read/write limit (ESP32/C3)
+const unsigned long TELEGRAM_HANDSHAKE_TIMEOUT_S = 8;  // TLS handshake limit (ESP32/C3)
+const unsigned long SLOW_CALL_MS = 2000;               // log any Telegram poll that blocks longer than this
 const unsigned long WIFI_RETRY_MS = 30000;              // at boot, re-issue the Wi-Fi join this often while not connected
 const unsigned long WIFI_BOOT_RESTART_MS = 10UL * 60UL * 1000UL;  // last resort: restart the chip after this long with no Wi-Fi at boot
 const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps the OTA listener active

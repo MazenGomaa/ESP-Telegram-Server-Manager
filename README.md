@@ -34,7 +34,7 @@ The ESP8266 build is reduced: one relay, one sense line, and a single fixed targ
 | Board | Status |
 |---|---|
 | ESP32 | Fully tested, on a breadboard with LEDs on the relay pins and jumpers on the sense pins. Not yet tested with real relays and machines. |
-| ESP32-C3 (Super Mini) | Builds, boots and connects. The power channels are not yet tested on it. |
+| ESP32-C3 (Super Mini) | Runs the same firmware. Boot, commands, scanning and the restart latch are checked on a bare breadboard; the relay and sense pins have not been exercised with LEDs or real hardware. |
 | ESP8266 | Builds. Not tested since the move to PlatformIO. |
 
 Board differences (pins, watchdog, TLS setup, ping) are handled at compile time. You pick the build environment for your board and wire it to match.
@@ -62,34 +62,70 @@ This is a [PlatformIO](https://platformio.org/) project. Libraries and board pac
 
 **Flash layout:** the ESP32 and ESP32-C3 builds use a larger app partition (`min_spiffs.csv`, 4 MB flash assumed). A board previously flashed with the default layout must be flashed once over USB before OTA updates will work.
 
-**Signal strength matters.** Aim for better than about −70 dBm where the board will live. On a weak link (−80 dBm and worse) replies took 10–15 seconds and the board occasionally restarted itself.
+**Signal strength matters.** Aim for better than about −70 dBm where the board will live; `/version` shows the current signal. On a weak link the bot loses its connection to Telegram more often, and each reconnect pauses it for a few seconds.
 
 ## Wiring
 
 ### ESP32 and ESP32-C3: five power channels
 
-Channel numbers are fixed. A channel can have a relay, a sense line, or both. `—` means that board has no pin for it.
+Both boards have five channels, each with a relay output and a sense input. Channel numbers are fixed and mean the same thing on both boards.
 
-| Channel | Wired as | ESP32 relay | ESP32 sense | ESP32-C3 relay | ESP32-C3 sense |
-|---|---|---|---|---|---|
-| 1 | supply | IO23 | IO33 | GPIO4 | GPIO20 |
-| 2 | supply | IO22 | IO25 | GPIO3 | GPIO10 |
-| 3 | supply | IO21 | IO26 | GPIO1 | — |
-| 4 | button | IO19 | IO27 | GPIO0 | — |
-| 5 | button | IO18 | IO14 | — | GPIO7 |
-
-- **Supply channel:** the relay switches the machine's power supply. It stays on or off.
-- **Button channel:** the relay is wired across the machine's power button. Commands press it.
+- **Supply channel (1–3):** the relay switches the machine's power supply. It stays on or off.
+- **Button channel (4–5):** the relay is wired across the machine's power button. Commands press it.
 - **Relays are active LOW:** the pin idles HIGH and goes LOW to energise the relay.
 - **Sense lines read LOW when the machine is on.** A MOSFET driven by the machine's 5 V pulls the pin to ground; the internal pull-up holds it HIGH otherwise.
-- **Status LED:** GPIO2 on ESP32, GPIO8 on ESP32-C3, active LOW.
-- **ESP32-C3:** GPIO8, GPIO9 and GPIO21 are deliberately not used for channels, because they affect boot or carry the boot log. As a result the C3 has no complete button channel.
+
+#### ESP32
+
+| Channel | Wired as | Relay output | Sense input |
+|---|---|---|---|
+| 1 | supply | IO23 | IO33 |
+| 2 | supply | IO22 | IO25 |
+| 3 | supply | IO21 | IO26 |
+| 4 | button | IO19 | IO27 |
+| 5 | button | IO18 | IO14 |
+
+Status LED: IO2, active LOW.
+
+#### ESP32-C3 Super Mini
+
+| Channel | Wired as | Relay output | Sense input |
+|---|---|---|---|
+| 1 | supply | GPIO4 | GPIO20 |
+| 2 | supply | GPIO3 | GPIO10 |
+| 3 | supply | GPIO1 | GPIO6 |
+| 4 | button | GPIO0 | GPIO5 |
+| 5 | button | GPIO2 | GPIO7 |
+
+Status LED: GPIO8 (the onboard LED), active LOW.
+
+The same map, pin by pin:
+
+| Pin | Used for | Pin | Used for |
+|---|---|---|---|
+| GPIO0 | relay 4 | GPIO7 | sense 5 |
+| GPIO1 | relay 3 | GPIO8 | status LED (onboard) |
+| GPIO2 | relay 5 | GPIO9 | **leave unconnected** (BOOT button) |
+| GPIO3 | relay 2 | GPIO10 | sense 2 |
+| GPIO4 | relay 1 | GPIO20 | sense 1 |
+| GPIO5 | sense 4 | GPIO21 | **leave unconnected** (boot log output) |
+| GPIO6 | sense 3 | | |
+
+Three of the Super Mini's pins have a role at boot, which is why the map looks the way it does:
+
+- **GPIO9** is the BOOT button. If it is LOW when the chip resets, the chip waits to be flashed instead of running. Nothing is connected to it.
+- **GPIO21** carries the chip's boot log at every reset, which would rattle a relay. Nothing is connected to it.
+- **GPIO2** must not be LOW when the chip resets. It carries relay 5, which is safe because an active-low relay input idles HIGH, and relay 5 is a button relay that is only driven for the moment of a press. **Never connect anything that pulls GPIO2 to ground**, such as a test LED from the pin to GND; wire a test LED from 3.3 V to the pin instead. GPIO2 must never be used as a sense input.
+
+Serial output on the Super Mini goes over its USB port, not over GPIO20/21.
+
+#### Changing the map
 
 All of this describes the hardware, so it is set in `src/config.h` and changed by editing that file and reflashing:
 
 | Array in `config.h` | Meaning |
 |---|---|
-| `RELAY_PINS`, `SENSE_PINS` | GPIO per channel; `-1` if the channel has none |
+| `RELAY_PINS`, `SENSE_PINS` | GPIO per channel; `-1` if a channel has no relay or no sense line |
 | `CHANNEL_WIRING` | `WIRING_SUPPLY` or `WIRING_BUTTON` per channel |
 | `RELAY_ACTIVE`, `SENSE_ACTIVE` | `ACTIVE_LOW` or `ACTIVE_HIGH` per channel |
 | `SUPPLY_NC` | `true` if a supply load is on the relay's normally-closed contact |
@@ -185,7 +221,7 @@ Up to 10 named devices, saved in flash so they survive restarts.
 
 - **`/alive`** replies "yuuup!" if the bot is running.
 - **`/uptime`** reports the time since the last boot.
-- **`/version`** reports when the firmware was built and for which board, and what the relay and sense pins read at the last boot (`E` = a relay pin stayed energised through the reset, `r` = released).
+- **`/version`** reports when the firmware was built and for which board, what the relay and sense pins read at the last boot (`E` = a relay pin stayed energised through the reset, `r` = released), why the ESP last restarted, and the current Wi-Fi signal.
 - **`/restart`** restarts the ESP. Supply relays keep their state.
 - **`/ledon`**, **`/ledoff`** switch the onboard LED.
 - **`/ota`** opens a 5-minute window for a firmware update over Wi-Fi and replies with the ESP's IP address. Upload with:
@@ -207,15 +243,17 @@ Up to 10 named devices, saved in flash so they survive restarts.
 - **A button relay is never left pressed.** Every press ends released, and none is energised at boot.
 - **Supply relays survive restarts.** The ESP restarts itself every 10 hours, and after a fault. Relay pins are latched through that, and through `/restart`, so a supply stays as it was.
 - **A power cut to the ESP, or its reset button, does release the relays** until it has booted and restored them. A supply that must never lose power should go through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel.
-- **The watchdog restarts a stuck ESP** within 8 seconds.
+- **The watchdog restarts a stuck ESP** within 30 seconds (8 on ESP8266).
 - **Wi-Fi is rechecked every 30 seconds** and rejoined if it has dropped.
+- **Replies are quick while you're using it.** The bot checks Telegram every half second for 30 seconds after any command, and every 3 seconds when idle, so the first command after a pause can take up to 3 seconds.
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | No reply to a command you just changed or added | A literal `<`, `>` or `&` in the reply text. Telegram silently drops such messages. |
-| Replies take 10 seconds or more | Weak Wi-Fi. Check the "Signal" line in the serial log at boot. |
+| Replies take 10 seconds or more | Weak Wi-Fi. `/version` shows the signal; so does the serial log. |
+| The ESP restarts by itself | Send `/version` and read "Last restart". "watchdog" means the loop was stuck, usually on a bad link; "brownout" means the supply dipped; "power-on" means it lost power. |
 | `/scan` misses a device that `/ping` reaches | Run it again. On a network that drops fast broadcast traffic, raise `ARP_REQUEST_GAP_MS` in `config.h`. |
 | `/ping` says "not connected" and the serial log shows `ping_sock: send error=0` | The target isn't on the network. The log line is noise. |
 | Two boards answer erratically | They share one bot token. Run one at a time, or give each its own token. |

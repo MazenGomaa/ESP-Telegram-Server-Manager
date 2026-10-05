@@ -27,6 +27,8 @@
 
 unsigned long previousReset;
 unsigned long lastWifiCheck = 0;
+bool fastPolling = false;
+unsigned long lastMessageAt = 0;
 
 WiFiUDP UDP;
 WakeOnLan WOL(UDP);
@@ -126,7 +128,15 @@ void loop() {
 #endif
 
   TBMessage msg;
-  if (bot.getNewMessage(msg)) {
+  // getNewMessage() also reconnects to Telegram when the connection has
+  // dropped, and that blocks. Log it when it does, so a slow link is visible.
+  unsigned long pollStart = millis();
+  bool gotMessage = bot.getNewMessage(msg);
+  if (millis() - pollStart > SLOW_CALL_MS) {
+    Serial.printf("[slow] Telegram poll blocked for %lums, rssi=%d\n", millis() - pollStart, WiFi.RSSI());
+  }
+  feedWatchdog();
+  if (gotMessage) {
     // Timing line for diagnosing slow replies: how old the message was when
     // it reached us (Telegram's timestamp vs. our NTP clock) and how long
     // the handler ran.
@@ -135,6 +145,17 @@ void loop() {
     handleNewMessage(msg);
     Serial.printf("[msg] t=%lus age=%lds handled in %lums rssi=%d\n", handleStart / 1000, age,
                   millis() - handleStart, WiFi.RSSI());
+
+    // The library fetches one message per poll. While the owner is actively
+    // sending commands, poll quickly so a run of them doesn't queue up.
+    if (!fastPolling) {
+      fastPolling = true;
+      bot.setUpdateTime(BOT_FAST_MTBS);
+    }
+    lastMessageAt = millis();
+  } else if (fastPolling && millis() - lastMessageAt > BOT_FAST_WINDOW_MS) {
+    fastPolling = false;
+    bot.setUpdateTime(BOT_MTBS);
   }
 
   if (millis() - lastWifiCheck > 30000) {

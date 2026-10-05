@@ -21,6 +21,9 @@ void setupTelegramBot() {
   secured_client.setTrustAnchors(&cert); // Add root certificate for api.telegram.org
 #elif defined(ARDUINO_ARCH_ESP32)
   secured_client.setCACert(telegram_cert); // Add root certificate for api.telegram.org
+  // Bound how long a (re)connect can block; see WDT_RUN_TIMEOUT_S in config.h.
+  secured_client.setTimeout(TELEGRAM_IO_TIMEOUT_MS);
+  secured_client.setHandshakeTimeout(TELEGRAM_HANDSHAKE_TIMEOUT_S);
 #endif
 
   bot.setTelegramToken(BOT_TOKEN);

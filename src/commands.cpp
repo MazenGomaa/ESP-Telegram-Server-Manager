@@ -104,6 +104,23 @@ static String toString(const std::string &s) {
   return String(s.c_str());
 }
 
+// Why the chip last restarted, in words, for /version. The reason is only
+// known for the most recent boot.
+static const char *resetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power-on or reset button";
+    case ESP_RST_SW: return "software restart (/restart, OTA, or the 10-hour restart)";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: return "interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "watchdog (the loop was stuck)";
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout (supply voltage dipped)";
+    case ESP_RST_DEEPSLEEP: return "wake from deep sleep";
+    case ESP_RST_EXT: return "external reset pin";
+    default: return "other (USB or flashing)";
+  }
+}
+
 // Telegram rejects messages over 4096 characters. Long replies are sent in
 // several messages, split on line boundaries. They go to the owner directly
 // rather than as a reply to a message, because the result of a background
@@ -512,6 +529,7 @@ void handleNewMessage(TBMessage &msg) {
 #if defined(ARDUINO_ARCH_ESP32)
     version += "\nPins at last boot - relay: " + bootRelaySnapshot() + ", sense: " + bootSenseSnapshot();
     version += "\n(E = relay pin still energised across the reset, r = released)";
+    version += String("\nLast restart: ") + resetReasonText() + ". Signal now: " + String(WiFi.RSSI()) + " dBm.";
 #endif
     bot.sendMessage(msg, version);
   }

@@ -17,7 +17,7 @@ halt.** Every design choice below is subordinate to that. Concretely:
 | # | Rule |
 |---|---|
 | R1 | Every wait has a deadline. No loop may depend on an external event (Wi-Fi, Telegram, HTTP, ARP, ping) to terminate. |
-| R2 | The 8 s hardware watchdog stays armed at all times. Any operation that can run longer than ~2 s feeds it inside its own loop. No single command may block `loop()` longer than ~12 s. |
+| R2 | *(Revised 2026-10-06: the run-time watchdog is 30 s on ESP32/C3, because a Telegram reconnect inside the library can block for up to about 15 s even with its timeouts bounded. Our own code still follows the limits below.)* The hardware watchdog stays armed at all times. Any operation that can run longer than ~2 s feeds it inside its own loop. No single command may block `loop()` longer than ~12 s. |
 | R3 | Boot never hangs and never reset-loops. Relay pins are driven to their correct level first; the Wi-Fi wait feeds the watchdog and keeps retrying indefinitely without resetting the chip (a reset would glitch relays). |
 | R4 | Failure of an external service (Telegram, ipify, NTP, the LAN) may delay a reply but must not stall the loop or change any relay. |
 | R5 | A pulse always ends released. There is no code path (early return, error, timeout) that leaves a pulse-mode relay energised. |
@@ -48,25 +48,30 @@ CLAUDE.md       short index + hard rules only
 
 ## 2. Hardware
 
-Relays and sense lines are numbered 1–5 and **never renumbered**. A pin that a
-board doesn't have is simply absent for that channel.
+Relays and sense lines are numbered 1–5 and **never renumbered**.
 
 | Channel | ESP32 relay | ESP32 sense | C3 relay | C3 sense |
 |---|---|---|---|---|
 | 1 | IO23 | IO33 | GPIO4 | GPIO20 |
 | 2 | IO22 | IO25 | GPIO3 | GPIO10 |
-| 3 | IO21 | IO26 | GPIO1 | — |
-| 4 | IO19 | IO27 | GPIO0 | — |
-| 5 | IO18 | IO14 | — | GPIO7 |
+| 3 | IO21 | IO26 | GPIO1 | GPIO6 |
+| 4 | IO19 | IO27 | GPIO0 | GPIO5 |
+| 5 | IO18 | IO14 | GPIO2 | GPIO7 |
 
-- C3: GPIO9, GPIO8 and GPIO21 are left unconnected (strapping pins / boot-log
-  pin). The C3 keeps its status LED on GPIO8.
+*(C3 columns revised 2026-10-06 at the owner's request so that the C3 has
+five complete channels. The first version left GPIO9, GPIO8 and GPIO21
+unconnected and so had sense 3, sense 4 and relay 5 missing.)*
+
+- C3: GPIO9 and GPIO21 are left unconnected (BOOT strapping pin / boot-log
+  pin). GPIO8 stays the status LED. GPIO2, a strapping pin that must not be
+  LOW at reset, is used only as the output of button relay 5.
 - C3: GPIO20 is a UART pin, so Serial must use USB CDC.
 - ESP32: status LED stays on GPIO2.
 - ESP8266: unchanged — one relay (GPIO5), one sense (GPIO4), old commands.
 - Sense circuit: a MOSFET pulls the GPIO low when the machine's 5 V is present.
   Default is therefore "LOW = powered on", internal pull-up enabled.
-- A channel may have a relay only, a sense line only, or both.
+- The firmware still supports a channel with a relay only or a sense line
+  only (pin `-1` in `config.h`), though neither board needs it now.
 
 ## 3. Channel model
 
@@ -177,20 +182,29 @@ that stage on hardware and says so.**
 - `/scan` and `/add <name> <mac>` run in the background (2026-10-06): the
   command replies at once and the result follows as a separate message. This
   restores rule R2, which the paced 39 s full-range scan had broken.
-- **Still open:** AsyncTelegram2's blocking reconnect under the 8 s watchdog
+- **Resolved 2026-10-06** (was open): AsyncTelegram2's blocking reconnect.
+  The TLS client's connect and handshake timeouts are now bounded and the
+  run-time watchdog raised to 30 s; see `docs/platform-notes.md`. Original
+  note: AsyncTelegram2's blocking reconnect under the 8 s watchdog
   (section 6a). Pad hold was verified through a watchdog reset on the
   ESP32, so this is now a brief outage of the bot rather than a relay risk.
 
-## 6c. Left for the ESP32-C3
+## 6c. ESP32-C3 (2026-10-06)
 
-- Flash the current firmware and run the same checks as on the ESP32.
-- Verify pad hold across a software restart and a watchdog reset.
-- Decide what to do about its pin map: channels 3 and 4 have no sense line
-  and channel 5 has no relay, so with channels 4-5 wired as buttons the C3
-  has no complete button channel. `CHANNEL_WIRING` is currently shared by
-  both boards.
-- The C3 reset-looped at boot in stage 1 on a weak Wi-Fi link; confirm it is
-  stable on the stronger network.
+- **Pin map revised by the owner's request** so the C3 has five complete
+  channels: relays GPIO4, 3, 1, 0, 2 and sense GPIO20, 10, 6, 5, 7. This
+  supersedes the C3 columns of the table in section 2 (which had GPIO9, 8
+  and 21 left unconnected and three half-channels). GPIO2 is a strapping
+  pin, used only as the output of a button relay.
+- Pad hold verified on the C3 across a software restart and a watchdog
+  reset.
+- Watchdog restarts while idle-polling were traced to the Telegram
+  library's blocking reconnect and fixed (section 6b, platform notes).
+- Slow replies to a run of commands were traced to one message per 3 s
+  poll and fixed with faster polling while in use.
+- `/version` reports the reason for the last restart and the signal.
+- **Not done:** the C3's relay and sense pins have not been exercised with
+  LEDs or hardware, and the ESP32 has not been reflashed with these changes.
 
 ## 7. Deferred (not in this round)
 
