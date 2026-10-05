@@ -53,6 +53,17 @@ A reset returns every GPIO to a floating input until `setup()` runs, which would
 - **Not yet verified:** the ESP32-C3, and a watchdog-triggered reset.
 - **Reading a relay pin at boot with a pull-up proves nothing.** Anything on the pin (an LED, a relay module input) can outweigh the weak internal pull. The boot snapshot instead writes the released level and reads back: a latched pad ignores the write.
 
+## ARP requests sent in a burst mostly go unanswered
+
+Seen on the owner's network on 2026-10-05: `/scan` missed a wired host (`.9`) that `/ping` reached. The scan sent 8 ARP requests back to back, waited 300 ms, read the table, and moved on. Measured on the ESP32, with the ARP cache cleared before each run:
+
+- A single request to `.9` was answered 15 times out of 15, within 10–40 ms.
+- In bursts of 8, hosts after the first few were missed about half the time, differently on every run. Spacing requests 20 ms apart was no better.
+- At one request every 150 ms, the wired hosts were found on every run.
+- Wi-Fi clients answer more slowly (110–390 ms measured) and a sleeping phone sometimes not at all.
+
+The cause was not pinned down; the pattern fits something on the network limiting how fast broadcast frames are forwarded. The scan now sends one request every 150 ms and looks for each answer for 600 ms. This is slower (about 8 s for 50 addresses, 39 s for 254) but reliable. The numbers are from one network; `ARP_REQUEST_GAP_MS` and `ARP_REPLY_WAIT_MS` in `config.h` are the knobs.
+
 ## Power saving is deliberately not used
 
 The device is mains-powered and always on. Modem or CPU sleep would trade responsiveness for negligible savings.

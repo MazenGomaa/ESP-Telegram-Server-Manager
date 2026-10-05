@@ -75,5 +75,8 @@ const uint16_t STUN_LOCAL_PORT = 41234;            // local UDP port for the /ex
 const unsigned long STUN_REPLY_TIMEOUT_MS = 2000;  // wait per STUN server before trying the next
 
 const int MAX_DEVICES = 10;             // max devices storable in the NVS device registry
-const int SCAN_BATCH_SIZE = 8;          // ARP requests sent per batch during /scan (lwIP's ARP table is small)
-const unsigned long ARP_WAIT_MS = 300;  // wait after sending a batch of ARP requests before reading results
+// ARP scanning (/scan, /add by MAC). Requests are sent one at a time at a
+// steady pace: sent in bursts, most of them never get an answer (measured on
+// the owner's network, see docs/platform-notes.md).
+const unsigned long ARP_REQUEST_GAP_MS = 150;  // time between two ARP requests
+const unsigned long ARP_REPLY_WAIT_MS = 600;   // how long to keep looking for the answer to one request

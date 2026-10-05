@@ -41,7 +41,7 @@ Every `.cpp` carries its own complete includes.
 | `uptime.*` | Thin wrapper over `core::formatUptime()`. |
 | `devices.*` | ESP32/C3. NVS device registry. Slot-indexed keys (`dev0_name`, `dev0_ip`, …) because **NVS keys are capped at 15 characters**. |
 | `arp.*` | ESP32/C3. MAC↔IP via lwIP `etharp_request`/`etharp_find_addr`. See [platform-notes.md](platform-notes.md) for the locking rule. |
-| `scan.*` | ESP32/C3. Batched ARP sweep (`SCAN_BATCH_SIZE` per batch, since lwIP's ARP table is small). `scanNetwork()` and `findIPByMAC()` share `batchedArpScan()`. |
+| `scan.*` | ESP32/C3. ARP sweep at a steady pace: one request every `ARP_REQUEST_GAP_MS`, each answer looked for until `ARP_REPLY_WAIT_MS` after its request. `scanNetwork()` (keeps its result for `/add <name> #<row>`) and `findIPByMAC()` share `pacedArpScan()`. Do not send requests in bursts; see platform notes. |
 | `channels_hw.*` | ESP32/C3. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore` (one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`). All behaviour is in `lib/core/core/channels`. |
 | `commands.*` | `handleNewMessage()`: the command dispatch chain and `/start` help text. |
 
@@ -63,5 +63,5 @@ Every `.cpp` carries its own complete includes.
 - **Long replies go through `sendLong()`**, which splits on line boundaries below Telegram's 4096-character limit. **Lists are plain lines, never padded columns**: fields on one line are separated by ` | ` (`SEP`), and multi-field entries such as `/pwstat` and `/devices` use two lines with a blank line between entries, and bold for the row number and for `ON`. A `<pre>` table was tried and dropped, because Telegram clients don't all render code blocks in a fixed-width font (seen on the owner's phone), so padding does not align.
 - **Pin polarity:** `ledPin` is active LOW. On ESP32/C3, relay and sense polarity are per-channel constants in `config.h` (currently all active LOW: relays idle HIGH, sense reads LOW when the machine is **on**).
 - **`config.h` checks `CONFIG_IDF_TARGET_ESP32C3` before `ARDUINO_ARCH_ESP32`.** The C3 defines both, so order matters.
-- **Scanning assumes a /24** and varies only the last octet. `/scan` defaults to `.1`–`.50`. `findIPByMAC()` sweeps `.1`–`.254` and stops at the first match (worst case about 10 s, watchdog fed).
+- **Scanning assumes a /24** and varies only the last octet. `/scan` defaults to `.1`–`.50` (about 8 s). `findIPByMAC()` sweeps `.1`–`.254` and stops at the first match; a full sweep, like `/scan 1 254`, takes about 39 s with the watchdog fed, during which the bot answers nothing else.
 - **Strings cross the `lib/core` boundary as `std::string`.** Convert at the call site: `core::fn(arduinoString.c_str())` in, `String(result.c_str())` out.

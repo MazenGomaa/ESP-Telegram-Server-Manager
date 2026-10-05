@@ -298,7 +298,8 @@ static void scanCommand(TBMessage &msg, const String &text) {
     bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
     return;
   }
-  bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + "...");
+  unsigned long seconds = ((endOctet - startOctet + 1) * ARP_REQUEST_GAP_MS + ARP_REPLY_WAIT_MS + 999) / 1000;
+  bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + ", about " + String(seconds) + " seconds...");
   const std::vector<ScanEntry> &found = scanNetwork(startOctet, endOctet);
   if (found.empty()) {
     bot.sendMessage(msg, "No devices found.");
@@ -408,10 +409,15 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
     // Use the parsed address from here on, never the raw user text.
     target = ip.toString();
     arpSendRequest(ip);
-    delay(300);
-    feedWatchdog();
     String mac;
-    if (arpLookup(ip, mac)) {
+    bool resolved = false;
+    unsigned long askedAt = millis();
+    while (!resolved && millis() - askedAt < ARP_REPLY_WAIT_MS) {
+      feedWatchdog();
+      delay(10);
+      resolved = arpLookup(ip, mac);
+    }
+    if (resolved) {
       bot.sendMessage(msg, saveDevice(name, target, mac) ? String("Added " + name + ": " + target + " / " + mac) : fullMessage);
     } else {
       bot.sendMessage(msg, "Could not resolve MAC address for that IP.");
