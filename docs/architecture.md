@@ -1,6 +1,6 @@
 # Architecture
 
-Arduino-framework firmware for ESP32, ESP32-C3 and ESP8266. A Telegram bot lets one authorized user (`MY_ID`) control machines that can't be reached any other way: five power channels (a relay plus a sense line each, on ESP32/C3), Wake-on-LAN, ping, a saved device registry with network scanning, external IP, and OTA updates.
+Arduino-framework firmware for ESP32, ESP32-C3 and ESP8266. A Telegram bot lets one authorized user (`MY_ID`) control machines that can't be reached any other way: power channels (a relay plus a sense line each; five on ESP32/C3, four on ESP8266), Wake-on-LAN, ping, a saved device registry with network scanning, external IP, and OTA updates.
 
 ## Layout
 
@@ -18,7 +18,7 @@ Arduino-framework firmware for ESP32, ESP32-C3 and ESP8266. A Telegram bot lets 
 
 All three boards run the core bot (Telegram, WOL, ping, external IP, uptime, OTA, `/restart`, `/help`).
 
-The **power channels** (`channels_hw.*`, `core/channels`, and `/on`, `/off`, `/tog`, `/bind`, `/unbind`, the multi-channel `/pwstat`) are **ESP32/ESP32-C3 only**. ESP8266 keeps one relay and one sense pin with the old `/hwtog` and `/pwstat`.
+The **power channels** (`channels_hw.*`, `core/channels`, and `/on`, `/off`, `/tog`, `/pwstat`) run on **all three boards**. `CHANNEL_COUNT` in `config.h` is 5 on ESP32/C3 and 4 on ESP8266. `/bind` and `/unbind` need the device registry and are ESP32/C3 only; on ESP8266 a target is always a channel number and is required.
 
 The **device registry** (`devices.*`, `arp.*`, `scan.*` and `/scan`, `/add`, `/devices`, `/remove`, `/select`) is **ESP32/ESP32-C3 only**. It depends on NVS (`Preferences`) and lwIP/ESP-NETIF internals that ESP8266's older lwIP fork doesn't share. ESP8266 keeps the hardcoded `PC_IP`/`MAC_ADDR` from `secrets.h`.
 
@@ -45,26 +45,26 @@ Every `.cpp` carries its own complete includes.
 | `devices.*` | ESP32/C3. NVS device registry. Slot-indexed keys (`dev0_name`, `dev0_ip`, …) because **NVS keys are capped at 15 characters**. |
 | `arp.*` | ESP32/C3. MAC↔IP via lwIP `etharp_request`/`etharp_find_addr`. See [platform-notes.md](platform-notes.md) for the locking rule. |
 | `scan.*` | ESP32/C3. Background ARP sweep. `startScan()` only sets a job up; `handleScan()`, called on every pass of `loop()`, sends one request at a time and collects answers, then calls the job's completion callback. Pacing is `core::PacedSweep` (`lib/core/core/sweep`). A full scan keeps its result for `/add <name> #<row>`; a scan started with a MAC stops at the first match. Only one job runs at a time. Do not send requests in bursts; see platform notes. |
-| `channels_hw.*` | ESP32/C3. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore` (one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`). All behaviour is in `lib/core/core/channels`. |
+| `channels_hw.*` | All boards. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore`: on ESP32/C3 one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`; on ESP8266 the `EEPROM` flash sector, a marker byte then one byte per channel. Pad hold and the boot pin snapshot are ESP32/C3 only. All behaviour is in `lib/core/core/channels`. |
 | `commands.*` | `handleNewMessage()`: the command dispatch chain, the `/start` greeting and `helpText()` for `/help`. Also the callbacks that report a finished background scan. |
 
-## Power channels (ESP32/C3)
+## Power channels
 
 - **`core::Channels` decides everything**: what `/on`, `/off`, `/off -f` and `/tog` do on a button vs a supply channel, the cooldown, and what to restore at boot. It is fully covered by `test/test_channels`. Change behaviour there, with a test, never in `channels_hw.cpp` or `commands.cpp`.
 - **`setupChannels()` is the first call in `setup()`**, before the watchdog, Serial or Wi-Fi, so relay pins reach their correct level as early as possible after a reset.
 - **Wiring is compile-time.** `config.h` holds the pin arrays (`-1` = that half of the channel is absent) and, per channel, `CHANNEL_WIRING`, `RELAY_ACTIVE`, `SENSE_ACTIVE` and `SUPPLY_NC`. There are no run-time channel settings. Channel numbers are never renumbered.
 - **State belongs to the channel, not to a device.** The device registry only stores which channel a name is bound to (`devN_ch`). Removing or unbinding a device must never move a relay.
 - **Targets:** an explicit target (channel number or bound device name) always wins. Without one, `/on`, `/off` and `/tog` use the selected device's channel, and refuse if there is no selection or it has no channel. `/off -f` always requires an explicit target. A bare `/pwstat` lists all channels.
-- ESP8266 has none of this: it keeps `HWpin`/`PWpin` and the old `/hwtog` and `/pwstat` in an `#else` branch of the dispatch chain.
+- **ESP8266 differences:** four channels, no sense pins assigned by default, no registry (so no names, no selected device). It has no pad hold, so an energised relay drops at every reset until `setupChannels()` restores it. The commands in `commands.cpp` are shared; the registry lookups inside them are behind `#if defined(ARDUINO_ARCH_ESP32)`.
 
 ## Conventions that span files
 
 - **One loop, one watchdog.** Everything runs on `loop()` under a 30-second watchdog (`WDT_RUN_TIMEOUT_S`; ESP8266's is fixed at 8 s). The timeout is that long only because one library call, a Telegram reconnect, can block for up to about 15 s and can't be fed from outside; see platform notes. Our own code must not lean on it: a command handler blocks the loop while it runs, so any wait of more than a second or two must have a deadline and call `feedWatchdog()` inside its loop (see `pc_ping.cpp`, `external_ip.cpp` and the backlog flush in `telegram_bot.cpp`). Work that takes longer than a few seconds should not block at all: make it a job that `loop()` advances, as `scan.cpp` does.
 - **Boot runs under a longer watchdog.** `initWatchdog()` arms `WDT_BOOT_TIMEOUT_S` (60 s) because `bot.begin()` is a blocking TLS connect that can't be fed from outside; `armRunWatchdog()` at the end of `setup()` tightens it to `WDT_RUN_TIMEOUT_S` (30 s). The Wi-Fi wait feeds the watchdog, re-issues the join every `WIFI_RETRY_MS`, and restarts the chip only after `WIFI_BOOT_RESTART_MS` with no connection. ESP8266's watchdog period is fixed, so these two timeouts apply to ESP32/C3 only.
 - **Self-restart every 10 hours** (`RESET_TIME` in `config.h`). Anything that must survive lives in NVS. RAM-only state (the OTA window, the last `/scan` list used by `/add <name> #<row>`) is expected to be lost. Relay pins are latched with pad hold across the restart (see platform notes).
-- **Command dispatch** is one `if`/`else if` chain. Commands without arguments match the whole text exactly; commands with arguments match the first word (`cmd`) and read `args` from `core::splitWords()`. The ESP32-only commands sit in an `#if`/`#else` block in the *middle* of the chain, so the branches around it must stay valid on both platforms. Adding a command touches three places: the chain, `helpText()` (which has its own matching `#if`), and the user manual in `README.md`. An unrecognised `/command` falls through to the final branch and gets an "Unknown command" reply.
+- **Command dispatch** is one `if`/`else if` chain. Commands without arguments match the whole text exactly; commands with arguments match the first word (`cmd`) and read `args` from `core::splitWords()`. The ESP32-only commands sit in an `#if` block in the *middle* of the chain, so the branches around it must stay valid on both platforms. Adding a command touches three places: the chain, `helpText()` (which has its own matching `#if`), and the user manual in `README.md`. An unrecognised `/command` falls through to the final branch and gets an "Unknown command" reply.
 - **Long replies go through `sendLong()`**, which splits on line boundaries below Telegram's 4096-character limit. **Lists are plain lines, never padded columns**: fields on one line are separated by ` | ` (`SEP`), and multi-field entries such as `/pwstat` and `/devices` use two lines with a blank line between entries, and bold for the row number and for `ON`. A `<pre>` table was tried and dropped, because Telegram clients don't all render code blocks in a fixed-width font (seen on the owner's phone), so padding does not align.
-- **Pin polarity:** `ledPin` is active LOW. On ESP32/C3, relay and sense polarity are per-channel constants in `config.h` (currently all active LOW: relays idle HIGH, sense reads LOW when the machine is **on**).
+- **Pin polarity:** `ledPin` is active LOW. Relay and sense polarity are per-channel constants in `config.h` (currently all active LOW: relays idle HIGH, sense reads LOW when the machine is **on**).
 - **`config.h` checks `CONFIG_IDF_TARGET_ESP32C3` before `ARDUINO_ARCH_ESP32`.** The C3 defines both, so order matters.
 - **Scanning assumes a /24** and varies only the last octet. `/scan` defaults to `.1`–`.50` (about 8 s); the full range, also used by `/add <name> <mac>`, takes about 39 s. Neither blocks: the command replies at once and the result is sent to the owner with `bot.sendTo(MY_ID, ...)` when the job ends.
 - **Strings cross the `lib/core` boundary as `std::string`.** Convert at the call site: `core::fn(arduinoString.c_str())` in, `String(result.c_str())` out.

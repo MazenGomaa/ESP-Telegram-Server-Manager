@@ -351,6 +351,28 @@ static void test_invalid_channel_numbers() {
   TEST_ASSERT_TRUE(ch.hardOff(99) == Result::InvalidChannel);
 }
 
+// A board with fewer channels than the maximum (the ESP8266 has four).
+static void test_board_with_four_channels() {
+  store->has[5] = true;
+  store->energised[5] = true;  // must never be read or acted on
+  Channels ch(*io, *store, BOARD, 4);
+  ch.begin();
+  TEST_ASSERT_EQUAL(4, ch.count());
+  TEST_ASSERT_EQUAL(FakeIo::DrivenHigh, io->relay[4]);
+  TEST_ASSERT_EQUAL(FakeIo::Untouched, io->relay[5]);
+  TEST_ASSERT_EQUAL(0, io->sensePull[5]);
+
+  TEST_ASSERT_TRUE(ch.validChannel(4));
+  TEST_ASSERT_FALSE(ch.validChannel(5));
+  TEST_ASSERT_TRUE(ch.toggle(5) == Result::InvalidChannel);
+  TEST_ASSERT_TRUE(ch.setPower(5, true) == Result::InvalidChannel);
+  TEST_ASSERT_TRUE(ch.hardOff(5) == Result::InvalidChannel);
+  TEST_ASSERT_EQUAL(FakeIo::Untouched, io->relay[5]);
+
+  TEST_ASSERT_TRUE(ch.setPower(1, true) == Result::Ok);
+  TEST_ASSERT_TRUE(ch.commandedOn(1));
+}
+
 // ---- descriptions ------------------------------------------------------------
 
 static void test_describe_state() {
@@ -403,6 +425,10 @@ static void test_parseChannelNumber() {
   TEST_ASSERT_FALSE(core::parseChannelNumber("1a", c));
   TEST_ASSERT_FALSE(core::parseChannelNumber(" 1", c));
   TEST_ASSERT_FALSE(core::parseChannelNumber("nas", c));
+
+  TEST_ASSERT_TRUE(core::parseChannelNumber("4", c, 4));
+  TEST_ASSERT_EQUAL(4, c);
+  TEST_ASSERT_FALSE(core::parseChannelNumber("5", c, 4));
 }
 
 int main(int, char **) {
@@ -429,6 +455,7 @@ int main(int, char **) {
   RUN_TEST(test_cooldown_survives_clock_wraparound);
   RUN_TEST(test_channel_without_relay_refuses_all_actions);
   RUN_TEST(test_invalid_channel_numbers);
+  RUN_TEST(test_board_with_four_channels);
   RUN_TEST(test_describe_state);
   RUN_TEST(test_describe_config_and_messages_are_html_safe);
   RUN_TEST(test_parseChannelNumber);

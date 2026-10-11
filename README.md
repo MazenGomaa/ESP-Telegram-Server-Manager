@@ -21,13 +21,14 @@ Only one Telegram account, set at build time, can give it commands.
 
 | Area | Commands | Boards |
 |---|---|---|
-| Power channels: up to five relay + sense-line pairs | `/on`, `/off`, `/tog`, `/pwstat`, `/bind`, `/unbind` | ESP32, ESP32-C3 |
+| Power channels: relay + sense-line pairs (five; four on ESP8266) | `/on`, `/off`, `/tog`, `/pwstat` | all |
+| Naming a channel after a device | `/bind`, `/unbind` | ESP32, ESP32-C3 |
 | Network | `/wol`, `/ping`, `/extip` | all |
 | Device registry: named devices saved in flash | `/scan`, `/add`, `/devices`, `/remove`, `/select` | ESP32, ESP32-C3 |
 | The ESP itself | `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota` | all |
 | Help | `/start`, `/help` | all |
 
-The ESP8266 build is reduced: one relay, one sense line, and a single fixed target for `/wol` and `/ping`. See [ESP8266](#esp8266).
+The ESP8266 build is reduced: four power channels addressed by number, no device registry, and a single fixed target for `/wol` and `/ping`. See [ESP8266](#esp8266).
 
 ## Supported boards
 
@@ -35,7 +36,7 @@ The ESP8266 build is reduced: one relay, one sense line, and a single fixed targ
 |---|---|
 | ESP32 | Fully tested, on a breadboard with LEDs on the relay pins and jumpers on the sense pins. Not yet tested with real relays and machines. |
 | ESP32-C3 (Super Mini) | Runs the same firmware. Boot, commands, scanning and the restart latch are checked on a bare breadboard; the relay and sense pins have not been exercised with LEDs or real hardware. |
-| ESP8266 | Builds. Not tested since the move to PlatformIO. |
+| ESP8266 | Reduced build for a 4-relay module: the same power channels and commands, by number only, with relay state saved across restarts. No device registry or scanning. Compiled; not yet tested on the board in this form. |
 
 Board differences (pins, watchdog, TLS setup, ping) are handled at compile time. You pick the build environment for your board and wire it to match.
 
@@ -134,11 +135,22 @@ All of this describes the hardware, so it is set in `src/config.h` and changed b
 
 ### ESP8266
 
-| Role | Pin | Notes |
-|---|---|---|
-| Status LED | GPIO2 | Active LOW |
-| Relay (`HWpin`) | GPIO5 | Idles HIGH, pulsed LOW to press the power button |
-| Sense (`PWpin`) | GPIO4 | Reads LOW when the PC is on |
+Four power channels on a 4-relay module. They follow the same rules as the ESP32 channels above and are set in the same `config.h` arrays, in the `ESP8266` block.
+
+| Channel | Wired as | Relay output | Sense input |
+|---|---|---|---|
+| 1 | supply | GPIO5 | none |
+| 2 | supply | GPIO4 | none |
+| 3 | supply | GPIO13 | none |
+| 4 | supply | GPIO12 | none |
+
+Status LED: GPIO2, active LOW. Relays are active LOW by default; `RELAY_ACTIVE` sets it per channel, and `CHANNEL_WIRING` makes a channel a supply or a button.
+
+What is different on this board:
+
+- **At most one sense line.** With four pins on relays, GPIO14 is the only one left that is free at boot and has a pull-up. Put it in `SENSE_PINS` for the channel that needs it. An active-high sense line needs its own pull-down resistor; the ESP8266 has none built in.
+- **A button channel without a sense line** only answers `/tog` and `/off -f`. `/on` and `/off` are refused, because the bot can't tell which way a press would go.
+- **Relays drop for about a second at every restart.** The ESP8266 can't latch a pin through a reset. A supply relay that was on comes back on from the saved state as soon as the ESP has started. This happens at `/restart`, after an OTA update, and at the restart the ESP does by itself every 10 hours. A supply that must never blink should go through the relay's normally-closed contact, with `SUPPLY_NC` set.
 
 ## User manual
 
@@ -232,16 +244,18 @@ Up to 10 named devices, saved in flash so they survive restarts.
 
 ### ESP8266 commands
 
-`/wol`, `/ping`, `/extip`, `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota`, `/start` and `/help` work as above, with `/wol` and `/ping` always aimed at the MAC and IP in `secrets.h`. In place of the power channels it has:
+`/wol`, `/ping`, `/extip`, `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota`, `/start` and `/help` work as above, with `/wol` and `/ping` always aimed at the MAC and IP in `secrets.h`. `/version` shows the build, why the ESP last restarted and the signal, without the pin readings.
 
-- **`/hwtog`** pulses the single relay, then reports the power state.
-- **`/pwstat`** reports the power state.
+The power commands work as described under [Power commands](#power-commands), with two differences: the target is always a channel number, `1` to `4`, and it can't be left out.
+
+- **`/on 2`**, **`/off 2`**, **`/tog 2`**, **`/off -f 2`**
+- **`/pwstat`** lists the four channels; **`/pwstat 2`** shows one with its wiring.
 
 ## Behaviour you can rely on
 
 - **Commands sent while the bot was offline are thrown away**, not run when it comes back. A stale `/off` can't fire after a restart.
 - **A button relay is never left pressed.** Every press ends released, and none is energised at boot.
-- **Supply relays survive restarts.** The ESP restarts itself every 10 hours, and after a fault. Relay pins are latched through that, and through `/restart`, so a supply stays as it was.
+- **Supply relays survive restarts.** The ESP restarts itself every 10 hours, and after a fault. Relay pins are latched through that, and through `/restart`, so a supply stays as it was. On ESP8266 the state is restored but the relay drops for about a second first; see [ESP8266](#esp8266).
 - **A power cut to the ESP, or its reset button, does release the relays** until it has booted and restored them. A supply that must never lose power should go through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel.
 - **The watchdog restarts a stuck ESP** within 30 seconds (8 on ESP8266).
 - **Wi-Fi is rechecked every 30 seconds** and rejoined if it has dropped.

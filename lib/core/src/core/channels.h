@@ -15,7 +15,7 @@
 
 namespace core {
 
-const int NUM_CHANNELS = 5;
+const int NUM_CHANNELS = 5;             // the most a board can have; a board may use fewer
 const unsigned long PULSE_MS = 500;      // short press of a power button
 const unsigned long HARD_OFF_MS = 5000;  // long press that forces a machine off
 const unsigned long COOLDOWN_MS = 5000;  // minimum gap between relay actions on one channel
@@ -68,14 +68,16 @@ enum class Result {
 
 class Channels {
  public:
-  Channels(IChannelIo &io, IChannelStore &store, const ChannelConfig config[NUM_CHANNELS]);
+  // `config` holds `count` entries, for channels 1 to `count`.
+  Channels(IChannelIo &io, IChannelStore &store, const ChannelConfig *config, int count = NUM_CHANNELS);
 
   // Drives every relay pin to its correct level: button relays released,
   // supply relays as last saved. Call first thing at boot. Missing or
   // unreadable saved state means "relay idle".
   void begin();
 
-  static bool validChannel(int ch) { return ch >= 1 && ch <= NUM_CHANNELS; }
+  int count() const { return count_; }
+  bool validChannel(int ch) const { return ch >= 1 && ch <= count_; }
 
   // Button: press only if the sense line shows the machine is not already in
   // that state. Supply: set the relay and keep it.
@@ -101,6 +103,7 @@ class Channels {
  private:
   IChannelIo &io_;
   IChannelStore &store_;
+  int count_;
   ChannelConfig cfg_[NUM_CHANNELS];
   bool energised_[NUM_CHANNELS];
   bool acted_[NUM_CHANNELS];
@@ -113,9 +116,9 @@ class Channels {
   Result setSupply(int i, bool energised);
 };
 
-// Parses "1".."5". Returns false for anything else, including "", "0", "6",
-// "1a" and " 1".
-bool parseChannelNumber(const std::string &text, int &chOut);
+// Parses "1".."<count>". Returns false for anything else, including "", "0",
+// a number above count, "1a" and " 1".
+bool parseChannelNumber(const std::string &text, int &chOut, int count = NUM_CHANNELS);
 
 // User-facing sentence for a Result (plain text, HTML-safe).
 std::string resultMessage(Result r);

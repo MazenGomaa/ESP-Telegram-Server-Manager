@@ -1,76 +1,50 @@
 # Status and open items
 
-Written 2026-10-06 as a handoff. Start here in a new session, then read `CLAUDE.md`. Update or delete items as they are closed; when the list is empty, delete this file.
+Updated 2026-10-11 as a handoff. Start here in a new session, then read `CLAUDE.md`. Update or delete items as they are closed.
+
+**The test checklists are in [TESTS.md](TESTS.md).** That is the next thing to do.
 
 ## Where things stand
 
-**Code.** `main` and `feature/platformio-multichannel` are level and pushed to GitHub. The firmware on both boards is commit `cc1668a`; the commits after it only add this file and `tools/serial_log.py`, with no firmware change. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 61 passing. All three environments compile.
+**Code.** The work is on `feature/platformio-multichannel`, pushed to GitHub. It is **ahead of `main`** by the ESP8266 channel work of 2026-10-11, which is untested on hardware; merge it into `main` once sections A and B of the tests pass. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 62 passing. All three environments compile.
 
-**What is flashed.**
+**What changed on 2026-10-11.** The ESP8266 moved from its own relay code to the shared power channels: four channels, `/on`, `/off`, `/off -f`, `/tog`, `/pwstat` by number, relay state saved in EEPROM and restored at boot, restart reason in `/version`. `/hwtog` is gone. To make that possible, `core::Channels` takes a channel count, `channels_hw.cpp` builds for all boards, and the channel commands in `commands.cpp` moved out of the ESP32-only block. ESP32 and C3 behaviour is meant to be unchanged but has not been re-run on a board. Record: section 6d of the plan.
 
-| Board | Port | Build | State |
+**What is flashed.** No board carries the current build.
+
+| Board | Port | Build on it | State |
 |---|---|---|---|
-| ESP32 | COM12 (CH9102 adapter) | `cc1668a` | Booted cleanly at −49 dBm. Not re-tested by the owner since the reflash. |
+| ESP32 | COM12 (CH9102 adapter) | `cc1668a` | Booted cleanly at -49 dBm. Not re-tested by the owner since that reflash. |
 | ESP32-C3 Super Mini | COM13 (native USB) | `cc1668a` | Booted cleanly. Channel 2's supply relay is saved as ON from earlier testing. |
-| ESP8266 | not connected | none of this | Compile-checked only. |
+| ESP8266 with a 4-relay module | not noted | the owner's own 4-relay edit (`/hwtog1`..`4`), never committed | Worked for him. Relays on GPIO5, 4, 13, 12; he says the module is active LOW. |
 
-Both boards use the same bot token. **Power only one at a time**, or they compete for messages.
+All boards use the same bot token. **Power only one at a time**, or they compete for messages.
 
-**Network.** The boards join `<your-wifi-ssid>` (in `src/secrets.h`, gitignored). The ESP32 gets `192.168.1.x`, the C3 `192.168.1.x`. The earlier network, `<your-wifi-ssid>`, was too weak where the boards sit (−80 dBm and worse).
+**Network.** The boards join `<your-wifi-ssid>` (in `src/secrets.h`, gitignored). The ESP32 gets `192.168.1.x`, the C3 `192.168.1.x`. The earlier network, `<your-wifi-ssid>`, was too weak where the boards sit (-80 dBm and worse). The ESP8266's fixed `/wol` and `/ping` target is also in `secrets.h`.
 
-**Test rig so far.** A breadboard. On the ESP32: LEDs from the relay pins to ground (lit = relay idle, dark = energised) and jumpers from sense pins to ground (grounded = "machine on"). On the C3: nothing confirmed attached. No real relays, sense circuits or machines have been connected to either board.
+**Test rig so far.** A breadboard. On the ESP32: LEDs from the relay pins to ground (lit = relay idle, dark = energised) and jumpers from sense pins to ground (grounded = "machine on"). On the C3: nothing confirmed attached. The ESP8266 has a real 4-relay module. No sense circuits or machines have been connected to any board.
 
 ## Open items, most useful first
 
-### 1. Exercise the C3's relay and sense pins
+1. **Test the ESP8266 channel build** - [TESTS.md](TESTS.md) section A. Never flashed.
+2. **Spot-check the ESP32** after the channel code was shared - section B.
+3. **Exercise the C3's relay and sense pins** - section C. Never done. Do not connect an LED from GPIO2 to ground.
+4. **Merge the feature branch into `main`** once A and B pass. The owner says when.
+5. **Real hardware** - section D.
+6. **Watch for restarts and slow polls** - section E. The C3 used to restart on the watchdog because a Telegram reconnect could block for 30 s + 120 s; the limits are now 5 s and 8 s under a 30 s watchdog. No slow reconnect has been seen since, so the fix is reasoned, not demonstrated.
 
-Never done. The firmware side was checked over serial (boot, commands, scan, pad hold), but nobody has watched a pin.
+### ESP8266: what it has and what it can't do
 
-Pins: relays GPIO4, 3, 1, 0, 2 for channels 1–5; sense GPIO20, 10, 6, 5, 7. **Do not connect an LED from GPIO2 to ground**: GPIO2 must not be LOW at reset. A test LED for relay 5 goes from 3.3 V to the pin.
+- Has: four channels by number, saved relay state, restart reason. Wiring, relay polarity and sense pins are per channel in the `ESP8266` block of `config.h` (default: all supply, all active LOW, no sense pins).
+- Not brought over, by the owner's choice for now: the device registry (`/add`, `/devices`, `/select`, `/bind`) and `/scan`. Both are feasible; the registry needs a storage layer (no `Preferences` on this chip) and the scan needs `arp.cpp` ported to its lwIP, which can only be confirmed on the board.
+- Hardware limits: no pin latch, so an energised relay drops at every reset until boot restores it, including the 10-hour self-restart; one spare sense-capable pin (GPIO14); no internal pull-downs.
+- Not done there: the Telegram reconnect limits. Its watchdog is fixed at 8 seconds.
 
-- `/pwstat`: all five channels show a sense reading; 1–3 also show a relay state.
-- `/on 3`, `/off 3`: channel 3's relay pin (GPIO1) moves and stays.
-- Ground GPIO5, then `/pwstat 4`, `/on 4` ("Already on"), `/off 4` (half-second press), `/off -f 4` (5-second hold).
-- Ground GPIO7, then the same for channel 5, watching GPIO2.
-- `/on 1`, `/restart`, `/version`: `1=E`, and "Last restart: software restart".
-- Reset the board with a real relay module or LED on GPIO2 (to 3.3 V) and confirm it still boots.
-
-### 2. Re-test the ESP32 on the current build
-
-The owner's full LED checklist was run on `esp32-complete`. Since then the build gained the Telegram reconnect limits, the 30 s watchdog, faster polling and the restart reason in `/version`. These were tried on the C3 only.
-
-- `/version`: shows "Last restart" and the signal.
-- A fast run of eight `/ledon` / `/ledoff`: replies keep up.
-- A spot check of `/on 1`, `/restart`, `/pwstat`, `/scan`.
-
-### 3. Real hardware
-
-Everything so far is LEDs and jumpers. With actual relay modules, the MOSFET sense circuits and a machine:
-
-- `/off -f` really forces a hung machine off, and the 5 s hold is the right length for it.
-- A supply relay stays closed through `/restart` with a real load.
-- Sense polarity and the internal pull-ups suit the real circuit (`SENSE_ACTIVE` in `config.h`).
-- Relay polarity suits the real modules (`RELAY_ACTIVE`).
-- `SUPPLY_NC` has only ever been unit-tested.
-- Whether the relay modules' input circuits hold the C3's GPIO2 HIGH at reset.
-
-### 4. Watch for restarts and slow polls
-
-The C3 was restarting on the watchdog because a Telegram reconnect inside the library could block for up to 30 s + 120 s. The limits are now 5 s and 8 s and the watchdog 30 s. **No slow reconnect has been observed since**, so the fix is reasoned, not demonstrated under stress.
-
-- If a board restarts, `/version` gives the reason. "watchdog" would mean something still blocks for 30 s.
-- The serial log prints `[slow] Telegram poll blocked for ...ms` for any poll over 2 s.
-- The 10-hour self-restart has never actually been waited for on these builds.
-
-### 5. ESP8266
-
-Not flashed or run since the move to PlatformIO. It compiles. Unknowns: whether it boots, whether the `ESPping` library works under PlatformIO, and how the Telegram library's own handling of the ESP8266 watchdog interacts with ours. It keeps the old single relay, `/hwtog` and `/pwstat`.
-
-### 6. Housekeeping
+### Housekeeping
 
 - An empty file named `claude --resume 082edcaa-4aac-41ca-8f5b-5c0fe282a9da` sits in the project root, untracked. It looks like a mistyped shell command. Safe to delete; left for the owner.
 - `origin/feature/telegram-features` is an old branch already merged into `main`. Can be deleted.
-- `feature/platformio-multichannel` is fully merged into `main`. Keep working on it, or delete it and branch again.
+- `feature/platformio-multichannel` is ahead of `main` until the ESP8266 work is tested and merged.
 - The checkboxes in the older plan files under `docs/superpowers/plans/` were never ticked. They are historical.
 - `legacy/WoL/` is frozen and still has the weaknesses fixed in the new firmware (boot under an 8 s watchdog, blocking burst scan, plain-HTTP `/extip`).
 
@@ -87,6 +61,7 @@ Do not start these without the owner asking.
 | Power-change notifications (message when a sense line changes) | Deferred. |
 | Health-based restart instead of the fixed 10 hours | Deferred. Less pressing now that relay pins are latched through restarts. |
 | Inline keyboard buttons | Deferred. |
+| Device registry and `/scan` on the ESP8266 | Deferred by the owner on 2026-10-11; see above. |
 | A separate `CHANNEL_WIRING` for the C3 | Not needed now that the C3 has five complete channels. |
 
 ## How this work has been done

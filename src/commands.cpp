@@ -19,14 +19,15 @@
 #include "watchdog.h"
 #include "secrets.h"
 #include "config.h"
+#include "core/channels.h"
+#include "channels_hw.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
-#include "core/channels.h"
-
 #include "devices.h"
 #include "arp.h"
 #include "scan.h"
-#include "channels_hw.h"
+#elif defined(ESP8266)
+#include <user_interface.h>
 #endif
 
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
@@ -83,9 +84,13 @@ static String helpText(const String &topic) {
   if (all) text += "One topic only: /help power, /help net, /help devices, /help esp";
 #else
   if (topic != "") return text;
+  String n = "&lt;1-" + String(CHANNEL_COUNT) + "&gt;";
+  text += "/pwstat - Power state of all channels\n";
+  text += "/on " + n + " - Turn a channel on\n";
+  text += "/off " + n + " - Turn it off\n";
+  text += "/off -f " + n + " - Hard power-off: hold the power button 5 seconds\n";
+  text += "/tog " + n + " - Press the power button / flip the supply relay\n";
   text += "/wol - Send a Wake-on-LAN packet\n";
-  text += "/hwtog - Toggle the PC's physical power switch\n";
-  text += "/pwstat - Check the PC's power status\n";
   text += "/ping - Check the PC's network status\n";
   text += "/extip - External IP of this network\n";
   text += "/uptime - Time since boot\n";
@@ -98,8 +103,6 @@ static String helpText(const String &topic) {
   return text;
 }
 
-#if defined(ARDUINO_ARCH_ESP32)
-
 static String toString(const std::string &s) {
   return String(s.c_str());
 }
@@ -107,6 +110,7 @@ static String toString(const std::string &s) {
 // Why the chip last restarted, in words, for /version. The reason is only
 // known for the most recent boot.
 static const char *resetReasonText() {
+#if defined(ARDUINO_ARCH_ESP32)
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON: return "power-on or reset button";
     case ESP_RST_SW: return "software restart (/restart, OTA, or the 10-hour restart)";
@@ -119,6 +123,18 @@ static const char *resetReasonText() {
     case ESP_RST_EXT: return "external reset pin";
     default: return "other (USB or flashing)";
   }
+#else
+  switch (ESP.getResetInfoPtr()->reason) {
+    case REASON_DEFAULT_RST: return "power-on";
+    case REASON_WDT_RST: return "hardware watchdog";
+    case REASON_EXCEPTION_RST: return "crash";
+    case REASON_SOFT_WDT_RST: return "watchdog (the loop was stuck)";
+    case REASON_SOFT_RESTART: return "software restart (/restart, OTA, or the 10-hour restart)";
+    case REASON_DEEP_SLEEP_AWAKE: return "wake from deep sleep";
+    case REASON_EXT_SYS_RST: return "reset button or flashing";
+    default: return "unknown";
+  }
+#endif
 }
 
 // Telegram rejects messages over 4096 characters. Long replies are sent in
@@ -140,25 +156,50 @@ static void sendLong(const String &text) {
   }
 }
 
-// Separator between the fields of a one-line list entry.
-// Lists are plain lines, not padded columns: Telegram clients don't all show
-// code blocks in a fixed-width font, so padding can't be relied on to align.
-static const char *const SEP = " | ";
+// The ESP8266 has no device registry: there a channel is only ever named by
+// its number, and nothing is bound or selected.
+static String channelDeviceName(int ch) {
+#if defined(ARDUINO_ARCH_ESP32)
+  return getChannelDeviceName(ch);
+#else
+  (void)ch;
+  return "";
+#endif
+}
+
+static String selectedDeviceName() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return getSelectedDeviceName();
+#else
+  return "";
+#endif
+}
+
+// What a power command accepts as its target, for usage messages.
+static String targetHint() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return "channel 1-" + String(CHANNEL_COUNT) + " or device name";
+#else
+  return "channel 1-" + String(CHANNEL_COUNT);
+#endif
+}
 
 // "Channel 3" or "Channel 3 (nas)". Device names are validated when saved,
 // so they are safe to echo.
 static String channelLabel(int ch) {
   String label = "Channel " + String(ch);
-  String name = getChannelDeviceName(ch);
+  String name = channelDeviceName(ch);
   if (name != "") label += " (" + name + ")";
   return label;
 }
 
-// Resolves a target word to a channel: either a number 1-5 or the name of a
-// device bound to a channel. On failure, replies to the user and returns false.
+// Resolves a target word to a channel: a channel number or, on boards with a
+// device registry, the name of a device bound to a channel. On failure,
+// replies to the user and returns false.
 static bool resolveTarget(TBMessage &msg, const std::string &target, int &ch) {
-  if (core::parseChannelNumber(target, ch)) return true;
+  if (core::parseChannelNumber(target, ch, CHANNEL_COUNT)) return true;
 
+#if defined(ARDUINO_ARCH_ESP32)
   String name = toString(target);
   int bound = getDeviceChannel(name);
   if (bound < 0) {
@@ -171,22 +212,29 @@ static bool resolveTarget(TBMessage &msg, const std::string &target, int &ch) {
   }
   ch = bound;
   return true;
+#else
+  bot.sendMessage(msg, "Channel must be 1 to " + String(CHANNEL_COUNT) + ".");
+  return false;
+#endif
 }
 
 static String channelSummary(int ch) {
   core::Channels &c = channels();
-  String name = getChannelDeviceName(ch);
   String label = "Channel " + String(ch);
+#if defined(ARDUINO_ARCH_ESP32)
+  String name = channelDeviceName(ch);
   if (name == "") {
     label += " (no device)";
   } else {
-    label += " (" + name + (name == getSelectedDeviceName() ? ", selected)" : ")");
+    label += " (" + name + (name == selectedDeviceName() ? ", selected)" : ")");
   }
+#endif
   return label + ": " + toString(c.describeState(ch)) + " | " + toString(c.describeConfig(ch));
 }
 
 enum PowerAction { ACTION_TOGGLE, ACTION_ON, ACTION_OFF };
 
+#if defined(ARDUINO_ARCH_ESP32)
 // The channel of the device chosen with /select. On failure, replies to the
 // user and returns false; it never guesses a channel.
 static bool selectedChannel(TBMessage &msg, const String &command, int &ch) {
@@ -203,9 +251,11 @@ static bool selectedChannel(TBMessage &msg, const String &command, int &ch) {
   ch = bound;
   return true;
 }
+#endif
 
 // /on, /off, /tog. An explicit target (channel number or device name) always
-// wins; without one they act on the selected device's channel.
+// wins; without one they act on the selected device's channel. The ESP8266
+// has no devices, so there the channel number is required.
 //
 // "/off -f" is the hard power-off: on a button channel it holds the power
 // button for 5 seconds. It always needs an explicit target.
@@ -222,17 +272,28 @@ static void powerCommand(TBMessage &msg, const std::vector<std::string> &args, P
     bot.sendMessage(msg, "-f only applies to /off (hard power-off).");
     return;
   }
+#if defined(ARDUINO_ARCH_ESP32)
   if (targets.size() > 1 || (force && targets.empty())) {
-    bot.sendMessage(msg, force ? String("Usage: /off -f &lt;channel 1-5 or device name&gt;. It never uses the selected device.")
-                               : "Usage: " + command + " [channel 1-5 or device name]");
+    bot.sendMessage(msg, force ? "Usage: /off -f &lt;" + targetHint() + "&gt;. It never uses the selected device."
+                               : "Usage: " + command + " [" + targetHint() + "]");
     return;
   }
+#else
+  if (targets.size() != 1) {
+    bot.sendMessage(msg, "Usage: " + command + (force ? " -f" : "") + " &lt;" + targetHint() + "&gt;");
+    return;
+  }
+#endif
 
   int ch;
   if (targets.size() == 1) {
     if (!resolveTarget(msg, targets[0], ch)) return;
-  } else if (!selectedChannel(msg, command, ch)) {
+  } else {
+#if defined(ARDUINO_ARCH_ESP32)
+    if (!selectedChannel(msg, command, ch)) return;
+#else
     return;
+#endif
   }
 
   core::Channels &c = channels();
@@ -270,7 +331,7 @@ static void powerCommand(TBMessage &msg, const std::vector<std::string> &args, P
 
 static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) {
   if (args.size() > 2) {
-    bot.sendMessage(msg, "Usage: /pwstat [channel 1-5 or device name]");
+    bot.sendMessage(msg, "Usage: /pwstat [" + targetHint() + "]");
     return;
   }
   if (args.size() == 2) {
@@ -282,10 +343,10 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
   // then its state. "relay" is the commanded state of a supply relay; a
   // button relay has no state of its own, so it isn't shown.
   core::Channels &c = channels();
-  String selected = getSelectedDeviceName();
+  String selected = selectedDeviceName();
   String all = "";
-  for (int ch = 1; ch <= core::NUM_CHANNELS; ch++) {
-    String name = getChannelDeviceName(ch);
+  for (int ch = 1; ch <= c.count(); ch++) {
+    String name = channelDeviceName(ch);
     if (ch > 1) all += "\n";
     all += "<b>" + String(ch) + "</b>";
     if (name != "") {
@@ -307,6 +368,13 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
   }
   sendLong(all);
 }
+
+#if defined(ARDUINO_ARCH_ESP32)
+
+// Separator between the fields of a one-line list entry.
+// Lists are plain lines, not padded columns: Telegram clients don't all show
+// code blocks in a fixed-width font, so padding can't be relied on to align.
+static const char *const SEP = " | ";
 
 static const char *const SCAN_BUSY = "A scan is already running. Wait for it to finish.";
 
@@ -529,8 +597,8 @@ void handleNewMessage(TBMessage &msg) {
 #if defined(ARDUINO_ARCH_ESP32)
     version += "\nPins at last boot - relay: " + bootRelaySnapshot() + ", sense: " + bootSenseSnapshot();
     version += "\n(E = relay pin still energised across the reset, r = released)";
-    version += String("\nLast restart: ") + resetReasonText() + ". Signal now: " + String(WiFi.RSSI()) + " dBm.";
 #endif
+    version += String("\nLast restart: ") + resetReasonText() + ". Signal now: " + String(WiFi.RSSI()) + " dBm.";
     bot.sendMessage(msg, version);
   }
   else if (text == "/ledon") {
@@ -586,6 +654,13 @@ void handleNewMessage(TBMessage &msg) {
       bot.sendMessage(msg, "No saved device named '" + htmlEscape(args[1].c_str()) + "'.");
     }
   }
+  else if (cmd == "/bind") {
+    bindCommand(msg, args);
+  }
+  else if (cmd == "/unbind") {
+    unbindCommand(msg, args);
+  }
+#endif
   else if (cmd == "/on") {
     powerCommand(msg, args, ACTION_ON);
   }
@@ -598,42 +673,6 @@ void handleNewMessage(TBMessage &msg) {
   else if (cmd == "/pwstat") {
     pwstatCommand(msg, args);
   }
-  else if (cmd == "/bind") {
-    bindCommand(msg, args);
-  }
-  else if (cmd == "/unbind") {
-    unbindCommand(msg, args);
-  }
-#else
-  else if (text == "/hwtog") {
-
-    if (digitalRead(PWpin)) {
-      bot.sendMessage(msg, "Powering On the PC thrugh HW...");
-    } else {
-      bot.sendMessage(msg, "Powering Off the PC thrugh HW...");
-    }
-
-    delay(500);
-    digitalWrite(HWpin, LOW);
-    delay(500);
-    digitalWrite(HWpin, HIGH);
-
-    delay(3000);
-
-    if (!digitalRead(PWpin)) {
-      bot.sendMessage(msg, "PC is now Powerd on");
-    } else {
-      bot.sendMessage(msg, "PC is now Powerd off");
-    }
-  }
-  else if (text == "/pwstat") {
-    if (!digitalRead(PWpin)) {
-      bot.sendMessage(msg, "The PC is Powerd on");
-    } else {
-      bot.sendMessage(msg, "The PC is Powerd off");
-    }
-  }
-#endif
   else if (text == "/start") {
     String welcome = "Welcome to <b>PCman Bot</b>, " + htmlEscape(from_name) + ".\n\n";
 #if defined(ARDUINO_ARCH_ESP32)

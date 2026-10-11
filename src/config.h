@@ -4,8 +4,9 @@
 
 // Non-secret, per-board configuration: pin assignments and timing constants.
 //
-// ESP32 and ESP32-C3 have five power channels. Channel numbers are fixed; a
-// pin the board doesn't have is -1 and that half of the channel is absent.
+// ESP32 and ESP32-C3 have five power channels, the ESP8266 four. Channel
+// numbers are fixed; a pin the board doesn't have is -1 and that half of the
+// channel is absent.
 //
 //   Channel | ESP32 relay | ESP32 sense | C3 relay | C3 sense
 //   --------|-------------|-------------|----------|---------
@@ -28,32 +29,42 @@
 //          relay, so it is only ever energised for a moment.
 // Sense inputs are therefore all on pins with no boot role: 20, 10, 6, 5, 7.
 //
-// ESP8266 has a single relay (HWpin) and a single sense line (PWpin).
+// ESP8266 with a 4-relay module: relays on GPIO5, 4, 13, 12. With those four
+// taken, GPIO14 is the only pin left that is free at boot and has a pull-up,
+// so at most one channel can have a sense line; none is assigned by default.
+// The ESP8266 has no internal pull-downs: an active-high sense line there
+// needs its own pull-down resistor. It also cannot hold a pin through a
+// reset: an energised relay drops for about a second at every restart, then
+// comes back from the saved state.
 
 #if defined(ESP8266)
   #define ledPin 2
-  #define HWpin  5
-  #define PWpin  4
+  const uint8_t CHANNEL_COUNT = 4;
+  const int8_t RELAY_PINS[CHANNEL_COUNT] = {5, 4, 13, 12};
+  const int8_t SENSE_PINS[CHANNEL_COUNT] = {-1, -1, -1, -1};
 #elif defined(CONFIG_IDF_TARGET_ESP32C3)
   #define ledPin 8
-  const int8_t RELAY_PINS[5] = {4, 3, 1, 0, 2};
-  const int8_t SENSE_PINS[5] = {20, 10, 6, 5, 7};
+  const uint8_t CHANNEL_COUNT = 5;
+  const int8_t RELAY_PINS[CHANNEL_COUNT] = {4, 3, 1, 0, 2};
+  const int8_t SENSE_PINS[CHANNEL_COUNT] = {20, 10, 6, 5, 7};
 #elif defined(ARDUINO_ARCH_ESP32)
   #define ledPin 2
-  const int8_t RELAY_PINS[5] = {23, 22, 21, 19, 18};
-  const int8_t SENSE_PINS[5] = {33, 25, 26, 27, 14};
+  const uint8_t CHANNEL_COUNT = 5;
+  const int8_t RELAY_PINS[CHANNEL_COUNT] = {23, 22, 21, 19, 18};
+  const int8_t SENSE_PINS[CHANNEL_COUNT] = {33, 25, 26, 27, 14};
 #else
   #error "Unsupported board: add its pins to config.h"
 #endif
 
-// How each channel is wired (ESP32 / ESP32-C3). This describes the hardware,
-// so it is fixed at compile time: edit it for a new board revision and
-// reflash. Entries are channels 1 to 5, in order.
+// How each channel is wired. This describes the hardware, so it is fixed at
+// compile time: edit it for a new board revision and reflash. Entries are
+// channels 1 to CHANNEL_COUNT, in order; each board has its own tables below.
 //
 //   WIRING_SUPPLY  the relay switches the machine's supply. /on and /off set
 //                  it and it stays; the state is saved and restored at boot.
 //   WIRING_BUTTON  the relay is across the machine's power button. /on and
-//                  /off press it only if the sense line shows it is needed.
+//                  /off press it only if the sense line shows it is needed;
+//                  without a sense line only /tog and /off -f work.
 //
 //   ACTIVE_LOW / ACTIVE_HIGH
 //                  relay: the GPIO level that energises the relay.
@@ -66,11 +77,16 @@
 #define ACTIVE_LOW    0
 #define ACTIVE_HIGH   1
 
-#if defined(ARDUINO_ARCH_ESP32)
-const uint8_t CHANNEL_WIRING[5] = {WIRING_SUPPLY, WIRING_SUPPLY, WIRING_SUPPLY, WIRING_BUTTON, WIRING_BUTTON};
-const uint8_t RELAY_ACTIVE[5]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
-const uint8_t SENSE_ACTIVE[5]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
-const bool    SUPPLY_NC[5]      = {false, false, false, false, false};
+#if defined(ESP8266)
+const uint8_t CHANNEL_WIRING[CHANNEL_COUNT] = {WIRING_SUPPLY, WIRING_SUPPLY, WIRING_SUPPLY, WIRING_SUPPLY};
+const uint8_t RELAY_ACTIVE[CHANNEL_COUNT]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const uint8_t SENSE_ACTIVE[CHANNEL_COUNT]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const bool    SUPPLY_NC[CHANNEL_COUNT]      = {false, false, false, false};
+#else
+const uint8_t CHANNEL_WIRING[CHANNEL_COUNT] = {WIRING_SUPPLY, WIRING_SUPPLY, WIRING_SUPPLY, WIRING_BUTTON, WIRING_BUTTON};
+const uint8_t RELAY_ACTIVE[CHANNEL_COUNT]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const uint8_t SENSE_ACTIVE[CHANNEL_COUNT]   = {ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW, ACTIVE_LOW};
+const bool    SUPPLY_NC[CHANNEL_COUNT]      = {false, false, false, false, false};
 #endif
 
 // Telegram is polled, one message per poll. Idle, the bot polls every

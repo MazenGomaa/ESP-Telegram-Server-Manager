@@ -206,6 +206,27 @@ that stage on hardware and says so.**
 - **Not done:** the C3's relay and sense pins have not been exercised with
   LEDs or hardware, and the ESP32 has not been reflashed with these changes.
 
+## 6d. ESP8266 with a 4-relay module (2026-10-11)
+
+This replaces the two "ESP8266 unchanged" lines in sections 2 and 4. Agreed
+with the owner:
+
+- The ESP8266 uses the shared channel model with **four channels**
+  (`CHANNEL_COUNT` in `config.h`; `core::Channels` takes a count). Relays on
+  GPIO5, 4, 13, 12. Wiring, relay polarity and sense polarity are per channel
+  in `config.h`, as on the other boards. Default: all supply, all active LOW,
+  no sense pins.
+- Same commands: `/on`, `/off`, `/off -f`, `/tog`, `/pwstat`. The target is a
+  channel number and is required, since there is no registry. `/hwtog` is
+  gone.
+- Supply relay state is saved (EEPROM flash sector) and restored at boot.
+- `/version` shows the restart reason.
+- **Not brought over:** the device registry, `/bind`, `/scan`. The owner chose
+  to stop here for now.
+- **Hardware limits, accepted:** no pad hold, so an energised relay drops at
+  every reset until boot restores it (R-rules about relays not moving across a
+  restart cannot be met on this chip); one spare sense-capable pin (GPIO14).
+
 ## 7. Deferred (not in this round)
 
 - Power-change notifications when a sense line changes.

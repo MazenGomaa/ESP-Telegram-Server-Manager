@@ -2,10 +2,11 @@
 
 namespace core {
 
-Channels::Channels(IChannelIo &io, IChannelStore &store, const ChannelConfig config[NUM_CHANNELS])
-    : io_(io), store_(store) {
+Channels::Channels(IChannelIo &io, IChannelStore &store, const ChannelConfig *config, int count)
+    : io_(io), store_(store), count_(count < 0 ? 0 : (count > NUM_CHANNELS ? NUM_CHANNELS : count)) {
   for (int i = 0; i < NUM_CHANNELS; i++) {
-    cfg_[i] = config[i];
+    // Slots past `count` are never reachable; give them a harmless config.
+    cfg_[i] = i < count_ ? config[i] : ChannelConfig{Wiring::Button, Level::None, Level::None, false};
     energised_[i] = false;
     acted_[i] = false;
     lastAction_[i] = 0;
@@ -13,7 +14,7 @@ Channels::Channels(IChannelIo &io, IChannelStore &store, const ChannelConfig con
 }
 
 void Channels::begin() {
-  for (int i = 0; i < NUM_CHANNELS; i++) {
+  for (int i = 0; i < count_; i++) {
     bool energised = false;
     // Only a supply relay may come up energised; a button relay never does.
     if (cfg_[i].wiring == Wiring::Supply && cfg_[i].relay != Level::None) {
@@ -139,8 +140,9 @@ std::string Channels::describeState(int ch) {
   return relay ? "state unknown" : "not connected";
 }
 
-bool parseChannelNumber(const std::string &text, int &chOut) {
-  if (text.size() != 1 || text[0] < '1' || text[0] > '0' + NUM_CHANNELS) return false;
+bool parseChannelNumber(const std::string &text, int &chOut, int count) {
+  if (count > NUM_CHANNELS) count = NUM_CHANNELS;
+  if (text.size() != 1 || text[0] < '1' || text[0] > '0' + count) return false;
   chOut = text[0] - '0';
   return true;
 }
@@ -149,7 +151,7 @@ std::string resultMessage(Result r) {
   switch (r) {
     case Result::Ok: return "Done.";
     case Result::OkNotSaved: return "Done, but the new state could not be saved to flash.";
-    case Result::InvalidChannel: return "Channel must be 1 to 5.";
+    case Result::InvalidChannel: return "No such channel.";
     case Result::NoRelay: return "This channel has no relay.";
     case Result::NoSense:
       return "This channel has no sense line, so its state is unknown. Use /tog to press the button anyway.";

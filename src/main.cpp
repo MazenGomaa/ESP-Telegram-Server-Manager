@@ -18,10 +18,10 @@
 #include "telegram_bot.h"
 #include "ota.h"
 #include "commands.h"
+#include "channels_hw.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include "arp.h"
-#include "channels_hw.h"
 #include "scan.h"
 #endif
 
@@ -34,22 +34,14 @@ WiFiUDP UDP;
 WakeOnLan WOL(UDP);
 
 void setup() {
-#if defined(ARDUINO_ARCH_ESP32)
   // First thing at boot: put every relay pin at its correct level, restoring
-  // latched relays, before anything that can take time or fail.
+  // supply relays to their saved state, before anything that can take time
+  // or fail.
   setupChannels();
-#endif
 
   pinMode(ledPin, OUTPUT); // initialize digital ledPin as an output.
-#if defined(ESP8266)
-  pinMode(HWpin, OUTPUT);
-  pinMode(PWpin, INPUT);
-#endif
   delay(10);
   digitalWrite(ledPin, LOW); // initialize pin as off (active LOW)
-#if defined(ESP8266)
-  digitalWrite(HWpin, HIGH);
-#endif
 
   initWatchdog();
 
