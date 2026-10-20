@@ -10,8 +10,8 @@ bool getSelectedDeviceIP(String &ipOut);
 bool getSelectedDeviceMAC(String &macOut);
 String listDevices();
 
-// Channel binding: a device can carry the number (1-5) of the power channel
-// it is wired to. 0 means not bound.
+// Channel binding: a device can carry the number of the power channel
+// it is wired to (1 to CHANNEL_COUNT). 0 means not bound.
 enum BindResult { BIND_OK, BIND_NO_DEVICE, BIND_CHANNEL_TAKEN };
 bool deviceExists(const String &name);
 String getDeviceNameByMac(const String &mac);  // "" if no saved device has that MAC

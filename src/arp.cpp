@@ -1,22 +1,39 @@
-#if defined(ARDUINO_ARCH_ESP32)
-
-#include <WiFi.h>
 #include <string.h>
-#include "esp_netif.h"
-#include "esp_netif_net_stack.h"
-#include "lwip/tcpip.h"
-#include "lwip/etharp.h"
+
+#if defined(ESP8266)
+  #include <ESP8266WiFi.h>
+  #include "lwip/netif.h"
+  #include "lwip/etharp.h"
+  // lwIP runs on the same thread as loop() here, so there is nothing to lock.
+  #define LOCK_TCPIP_CORE()
+  #define UNLOCK_TCPIP_CORE()
+#elif defined(ARDUINO_ARCH_ESP32)
+  #include <WiFi.h>
+  #include "esp_netif.h"
+  #include "esp_netif_net_stack.h"
+  #include "lwip/tcpip.h"
+  #include "lwip/etharp.h"
+#endif
 
 #include "arp.h"
 
 static struct netif *arpNetif = nullptr;
 
 bool setupArp() {
+#if defined(ESP8266)
+  // The station interface is the one holding our address.
+  uint32_t self = (uint32_t)WiFi.localIP();
+  for (struct netif *n = netif_list; n != nullptr; n = n->next) {
+    if (netif_ip4_addr(n)->addr == self) arpNetif = n;
+  }
+  if (arpNetif == nullptr) arpNetif = netif_default;
+#else
   esp_netif_t *espNetif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
   if (espNetif == nullptr) {
     return false;
   }
   arpNetif = (struct netif *)esp_netif_get_netif_impl(espNetif);
+#endif
   return arpNetif != nullptr;
 }
 
@@ -61,5 +78,3 @@ bool arpLookup(const IPAddress &ip, String &macOut) {
   macOut = String(buf);
   return true;
 }
-
-#endif

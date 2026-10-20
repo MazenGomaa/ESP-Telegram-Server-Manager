@@ -5,7 +5,7 @@
 #include <functional>
 #include <vector>
 
-// ESP32/C3 only. ARP scan of the ESP's own /24 that runs in the background:
+// ARP scan of the ESP's own /24 that runs in the background:
 // startScan() only sets it up, and handleScan(), called from loop(), sends
 // one request at a time and collects the answers. Nothing here blocks, so
 // the bot keeps answering while a scan runs.

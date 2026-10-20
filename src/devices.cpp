@@ -1,6 +1,8 @@
-#if defined(ARDUINO_ARCH_ESP32)
-
-#include <Preferences.h>
+#if defined(ESP8266)
+  #include "file_prefs.h"
+#else
+  #include <Preferences.h>
+#endif
 
 #include "devices.h"
 #include "config.h"
@@ -256,5 +258,3 @@ String getChannelDeviceName(int channel) {
   prefs.end();
   return name;
 }
-
-#endif

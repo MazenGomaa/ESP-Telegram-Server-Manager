@@ -22,11 +22,11 @@
 #include "core/channels.h"
 #include "channels_hw.h"
 
-#if defined(ARDUINO_ARCH_ESP32)
 #include "devices.h"
 #include "arp.h"
 #include "scan.h"
-#elif defined(ESP8266)
+
+#if defined(ESP8266)
 #include <user_interface.h>
 #endif
 
@@ -46,16 +46,16 @@ static String htmlEscape(const String &in) {
 // an unknown topic.
 static String helpText(const String &topic) {
   String text = "";
-#if defined(ARDUINO_ARCH_ESP32)
+  String n = "1-" + String(CHANNEL_COUNT);
   bool all = topic == "";
   if (all || topic == "power") {
-    text += "<b>Power</b> (target = channel 1-5 or a bound device name; without one, the selected device)\n";
+    text += "<b>Power</b> (target = channel " + n + " or a bound device name; without one, the selected device)\n";
     text += "/pwstat [target] - Power state of all channels, or one\n";
     text += "/on [target] - Turn on\n";
     text += "/off [target] - Turn off\n";
     text += "/off -f &lt;target&gt; - Hard power-off: hold the power button 5 seconds\n";
     text += "/tog [target] - Press the power button / flip the supply relay\n";
-    text += "/bind &lt;name&gt; &lt;1-5&gt; - Attach a saved device to a channel\n";
+    text += "/bind &lt;name&gt; &lt;" + n + "&gt; - Attach a saved device to a channel\n";
     text += "/unbind &lt;name&gt; - Detach it\n\n";
   }
   if (all || topic == "net") {
@@ -82,24 +82,6 @@ static String helpText(const String &topic) {
     text += "/restart - Restart the ESP\n\n";
   }
   if (all) text += "One topic only: /help power, /help net, /help devices, /help esp";
-#else
-  if (topic != "") return text;
-  String n = "&lt;1-" + String(CHANNEL_COUNT) + "&gt;";
-  text += "/pwstat - Power state of all channels\n";
-  text += "/on " + n + " - Turn a channel on\n";
-  text += "/off " + n + " - Turn it off\n";
-  text += "/off -f " + n + " - Hard power-off: hold the power button 5 seconds\n";
-  text += "/tog " + n + " - Press the power button / flip the supply relay\n";
-  text += "/wol - Send a Wake-on-LAN packet\n";
-  text += "/ping - Check the PC's network status\n";
-  text += "/extip - External IP of this network\n";
-  text += "/uptime - Time since boot\n";
-  text += "/version - Firmware build and board\n";
-  text += "/alive - Check the bot is running\n";
-  text += "/ledon, /ledoff - Onboard LED\n";
-  text += "/ota - Allow a firmware update for 5 minutes\n";
-  text += "/restart - Restart the ESP";
-#endif
   return text;
 }
 
@@ -156,106 +138,78 @@ static void sendLong(const String &text) {
   }
 }
 
-// The ESP8266 has no device registry: there a channel is only ever named by
-// its number, and nothing is bound or selected.
-static String channelDeviceName(int ch) {
-#if defined(ARDUINO_ARCH_ESP32)
-  return getChannelDeviceName(ch);
-#else
-  (void)ch;
-  return "";
-#endif
-}
-
-static String selectedDeviceName() {
-#if defined(ARDUINO_ARCH_ESP32)
-  return getSelectedDeviceName();
-#else
-  return "";
-#endif
+// "1-5" on the ESP32 boards, "1-4" on the ESP8266.
+static String channelRange() {
+  return "1-" + String(CHANNEL_COUNT);
 }
 
 // What a power command accepts as its target, for usage messages.
 static String targetHint() {
-#if defined(ARDUINO_ARCH_ESP32)
-  return "channel 1-" + String(CHANNEL_COUNT) + " or device name";
-#else
-  return "channel 1-" + String(CHANNEL_COUNT);
-#endif
+  return "channel " + channelRange() + " or device name";
 }
 
 // "Channel 3" or "Channel 3 (nas)". Device names are validated when saved,
 // so they are safe to echo.
 static String channelLabel(int ch) {
   String label = "Channel " + String(ch);
-  String name = channelDeviceName(ch);
+  String name = getChannelDeviceName(ch);
   if (name != "") label += " (" + name + ")";
   return label;
 }
 
-// Resolves a target word to a channel: a channel number or, on boards with a
-// device registry, the name of a device bound to a channel. On failure,
-// replies to the user and returns false.
+// Resolves a target word to a channel: a channel number or the name of a
+// device bound to a channel. On failure, replies to the user and returns
+// false.
 static bool resolveTarget(TBMessage &msg, const std::string &target, int &ch) {
   if (core::parseChannelNumber(target, ch, CHANNEL_COUNT)) return true;
 
-#if defined(ARDUINO_ARCH_ESP32)
   String name = toString(target);
   int bound = getDeviceChannel(name);
   if (bound < 0) {
-    bot.sendMessage(msg, "No channel or saved device named '" + htmlEscape(name) + "'. Channels are 1 to 5.");
+    bot.sendMessage(msg, "No channel or saved device named '" + htmlEscape(name) + "'. Channels are 1 to " + String(CHANNEL_COUNT) + ".");
     return false;
   }
   if (bound == 0) {
-    bot.sendMessage(msg, "'" + htmlEscape(name) + "' has no channel bound. Use /bind " + htmlEscape(name) + " &lt;1-5&gt;.");
+    bot.sendMessage(msg, "'" + htmlEscape(name) + "' has no channel bound. Use /bind " + htmlEscape(name) + " &lt;" + channelRange() + "&gt;.");
     return false;
   }
   ch = bound;
   return true;
-#else
-  bot.sendMessage(msg, "Channel must be 1 to " + String(CHANNEL_COUNT) + ".");
-  return false;
-#endif
 }
 
 static String channelSummary(int ch) {
   core::Channels &c = channels();
   String label = "Channel " + String(ch);
-#if defined(ARDUINO_ARCH_ESP32)
-  String name = channelDeviceName(ch);
+  String name = getChannelDeviceName(ch);
   if (name == "") {
     label += " (no device)";
   } else {
-    label += " (" + name + (name == selectedDeviceName() ? ", selected)" : ")");
+    label += " (" + name + (name == getSelectedDeviceName() ? ", selected)" : ")");
   }
-#endif
   return label + ": " + toString(c.describeState(ch)) + " | " + toString(c.describeConfig(ch));
 }
 
 enum PowerAction { ACTION_TOGGLE, ACTION_ON, ACTION_OFF };
 
-#if defined(ARDUINO_ARCH_ESP32)
 // The channel of the device chosen with /select. On failure, replies to the
 // user and returns false; it never guesses a channel.
 static bool selectedChannel(TBMessage &msg, const String &command, int &ch) {
   String name = getSelectedDeviceName();
   if (name == "") {
-    bot.sendMessage(msg, "No device selected. Use " + command + " &lt;channel 1-5 or device name&gt;, or /select a device first.");
+    bot.sendMessage(msg, "No device selected. Use " + command + " &lt;" + targetHint() + "&gt;, or /select a device first.");
     return false;
   }
   int bound = getDeviceChannel(name);
   if (bound <= 0) {
-    bot.sendMessage(msg, "The selected device, " + name + ", has no channel bound. Use /bind " + name + " &lt;1-5&gt;, or give a channel number.");
+    bot.sendMessage(msg, "The selected device, " + name + ", has no channel bound. Use /bind " + name + " &lt;" + channelRange() + "&gt;, or give a channel number.");
     return false;
   }
   ch = bound;
   return true;
 }
-#endif
 
 // /on, /off, /tog. An explicit target (channel number or device name) always
-// wins; without one they act on the selected device's channel. The ESP8266
-// has no devices, so there the channel number is required.
+// wins; without one they act on the selected device's channel.
 //
 // "/off -f" is the hard power-off: on a button channel it holds the power
 // button for 5 seconds. It always needs an explicit target.
@@ -272,28 +226,17 @@ static void powerCommand(TBMessage &msg, const std::vector<std::string> &args, P
     bot.sendMessage(msg, "-f only applies to /off (hard power-off).");
     return;
   }
-#if defined(ARDUINO_ARCH_ESP32)
   if (targets.size() > 1 || (force && targets.empty())) {
     bot.sendMessage(msg, force ? "Usage: /off -f &lt;" + targetHint() + "&gt;. It never uses the selected device."
                                : "Usage: " + command + " [" + targetHint() + "]");
     return;
   }
-#else
-  if (targets.size() != 1) {
-    bot.sendMessage(msg, "Usage: " + command + (force ? " -f" : "") + " &lt;" + targetHint() + "&gt;");
-    return;
-  }
-#endif
 
   int ch;
   if (targets.size() == 1) {
     if (!resolveTarget(msg, targets[0], ch)) return;
   } else {
-#if defined(ARDUINO_ARCH_ESP32)
     if (!selectedChannel(msg, command, ch)) return;
-#else
-    return;
-#endif
   }
 
   core::Channels &c = channels();
@@ -343,10 +286,10 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
   // then its state. "relay" is the commanded state of a supply relay; a
   // button relay has no state of its own, so it isn't shown.
   core::Channels &c = channels();
-  String selected = selectedDeviceName();
+  String selected = getSelectedDeviceName();
   String all = "";
   for (int ch = 1; ch <= c.count(); ch++) {
-    String name = channelDeviceName(ch);
+    String name = getChannelDeviceName(ch);
     if (ch > 1) all += "\n";
     all += "<b>" + String(ch) + "</b>";
     if (name != "") {
@@ -368,8 +311,6 @@ static void pwstatCommand(TBMessage &msg, const std::vector<std::string> &args) 
   }
   sendLong(all);
 }
-
-#if defined(ARDUINO_ARCH_ESP32)
 
 // Separator between the fields of a one-line list entry.
 // Lists are plain lines, not padded columns: Telegram clients don't all show
@@ -419,8 +360,8 @@ static void scanCommand(TBMessage &msg, const String &text) {
 
 static void bindCommand(TBMessage &msg, const std::vector<std::string> &args) {
   int ch;
-  if (args.size() != 3 || !core::parseChannelNumber(args[2], ch)) {
-    bot.sendMessage(msg, "Usage: /bind &lt;name&gt; &lt;1-5&gt;");
+  if (args.size() != 3 || !core::parseChannelNumber(args[2], ch, CHANNEL_COUNT)) {
+    bot.sendMessage(msg, "Usage: /bind &lt;name&gt; &lt;" + channelRange() + "&gt;");
     return;
   }
   String name = toString(args[1]);
@@ -535,8 +476,6 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
   }
 }
 
-#endif  // ARDUINO_ARCH_ESP32
-
 void handleNewMessage(TBMessage &msg) {
 
   Serial.print("handleNewMessage from ");
@@ -552,10 +491,6 @@ void handleNewMessage(TBMessage &msg) {
   if (from_name == "") from_name = "Guest";
 
   if (text == "/wol") {
-#if defined(ESP8266)
-    sendWOL(MAC_ADDR);
-    bot.sendMessage(msg, "WoL Packet sent!");
-#elif defined(ARDUINO_ARCH_ESP32)
     String mac;
     if (!getSelectedDeviceMAC(mac)) {
       bot.sendMessage(msg, "No device selected. Use /select &lt;name&gt; first.");
@@ -563,16 +498,11 @@ void handleNewMessage(TBMessage &msg) {
       sendWOL(mac.c_str());
       bot.sendMessage(msg, "WoL Packet sent to " + getSelectedDeviceName() + ".");
     }
-#endif
   }
   else if (text == "/alive") {
     bot.sendMessage(msg, "yuuup!");
   }
   else if (text == "/ping") {
-#if defined(ESP8266)
-    bot.sendMessage(msg, "Pinging PC....");
-    bot.sendMessage(msg, pingPc(PC_IP));
-#elif defined(ARDUINO_ARCH_ESP32)
     String ipStr;
     IPAddress ip;
     if (!getSelectedDeviceIP(ipStr)) {
@@ -583,7 +513,6 @@ void handleNewMessage(TBMessage &msg) {
       bot.sendMessage(msg, "Pinging " + getSelectedDeviceName() + "....");
       bot.sendMessage(msg, pingPc(ip));
     }
-#endif
   }
   else if (text == "/extip") {
     bot.sendMessage(msg, "Checking external IP....");
@@ -624,7 +553,6 @@ void handleNewMessage(TBMessage &msg) {
     }
     ESP.restart();
   }
-#if defined(ARDUINO_ARCH_ESP32)
   else if (cmd == "/scan") {
     scanCommand(msg, text);
   }
@@ -660,7 +588,6 @@ void handleNewMessage(TBMessage &msg) {
   else if (cmd == "/unbind") {
     unbindCommand(msg, args);
   }
-#endif
   else if (cmd == "/on") {
     powerCommand(msg, args, ACTION_ON);
   }
@@ -675,26 +602,18 @@ void handleNewMessage(TBMessage &msg) {
   }
   else if (text == "/start") {
     String welcome = "Welcome to <b>PCman Bot</b>, " + htmlEscape(from_name) + ".\n\n";
-#if defined(ARDUINO_ARCH_ESP32)
     welcome += "/pwstat - Power state of all channels\n";
     welcome += "/on, /off, /tog - Switch a machine\n";
     welcome += "/devices - Saved devices\n";
     welcome += "/select &lt;name&gt; - Choose the default target\n";
     welcome += "/help - All commands";
-#else
-    welcome += helpText("");
-#endif
     bot.sendMessage(msg, welcome);
   }
   else if (cmd == "/help") {
     String topic = args.size() == 2 ? String(args[1].c_str()) : String("");
     String help = args.size() <= 2 ? helpText(topic) : String("");
     if (help == "") {
-#if defined(ARDUINO_ARCH_ESP32)
       help = "Usage: /help, or /help power, /help net, /help devices, /help esp";
-#else
-      help = "Usage: /help";
-#endif
     }
     bot.sendMessage(msg, help);
   }

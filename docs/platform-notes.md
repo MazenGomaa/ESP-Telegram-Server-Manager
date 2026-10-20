@@ -21,6 +21,12 @@ ESP32/C3 use ESP-IDF's native `ping_sock` API directly. ESP8266 still uses `ESPp
 
 `arp.cpp` wraps **both** `etharp_request()` and `etharp_find_addr()` in `LOCK_TCPIP_CORE()`/`UNLOCK_TCPIP_CORE()`. A reference library (`esp32ARP`) only locks the request. The MAC bytes are copied into a local buffer *while the lock is still held*, because `etharp_find_addr()`'s output pointers reference lwIP's internal ARP table.
 
+**ESP8266:** the same two lwIP calls work, with no lock: lwIP runs on the loop thread there, so the lock macros are empty. There is no ESP-NETIF; the station interface is found by matching `WiFi.localIP()` against `netif_list`, falling back to `netif_default`. Measured on 2026-10-20: the gateway resolved in 11 ms, and a paced sweep of .1 to .30 took about 5 seconds, the same pacing as the ESP32.
+
+## ESP8266 device registry is on LittleFS
+
+The ESP8266 has no NVS, so `file_prefs.cpp` stores each `Preferences` namespace as a text file. The board's flash layout (`eagle.flash.4m1m.ld`) leaves a 1 MB file area; LittleFS formats it on the first mount, so the list starts empty after the first flash with this build. Measured on 2026-10-20: saving a device 241 ms (the file is rewritten), selecting 91 ms, removing 35 ms; the device survived a reset. Each write goes to `.tmp` and is renamed over the old file, so a power cut leaves either the old table or the new one.
+
 ## The boot-time message backlog is discarded on purpose
 
 Messages sent while the bot was offline are drained and dropped in `setupTelegramBot()`. Otherwise a stale command (a power toggle, say) runs automatically on every boot. AsyncTelegram2 polls asynchronously, so the drain waits for 5 continuous seconds of silence rather than stopping at the first empty poll.

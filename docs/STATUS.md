@@ -1,42 +1,65 @@
 # Status and open items
 
-Updated 2026-10-11 as a handoff. Start here in a new session, then read `CLAUDE.md`. Update or delete items as they are closed.
+Updated 2026-10-20 as a handoff. Start here in a new session, then read `CLAUDE.md`. Update or delete items as they are closed.
 
 **The test checklists are in [TESTS.md](TESTS.md).** That is the next thing to do.
 
 ## Where things stand
 
-**Code.** The work is on `feature/platformio-multichannel`, pushed to GitHub. It is **ahead of `main`** by the ESP8266 channel work of 2026-10-11, which is untested on hardware; merge it into `main` once sections A and B of the tests pass. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 62 passing. All three environments compile.
+**Code.** The work is on `feature/platformio-multichannel`, pushed to GitHub. It is **ahead of `main`** by the ESP8266 channel work of 2026-10-11 (tested on the ESP8266 on 2026-10-15). The ESP8266 device-registry stage below is finished and tested on the ESP8266 but **uncommitted**; commit when the owner says. Merge into `main` once section B of the tests (ESP32 spot check) passes. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 68 passing. All three environments compile.
 
 **What changed on 2026-10-11.** The ESP8266 moved from its own relay code to the shared power channels: four channels, `/on`, `/off`, `/off -f`, `/tog`, `/pwstat` by number, relay state saved in EEPROM and restored at boot, restart reason in `/version`. `/hwtog` is gone. To make that possible, `core::Channels` takes a channel count, `channels_hw.cpp` builds for all boards, and the channel commands in `commands.cpp` moved out of the ESP32-only block. ESP32 and C3 behaviour is meant to be unchanged but has not been re-run on a board. Record: section 6d of the plan.
 
-**What is flashed.** No board carries the current build.
+**What is flashed.** Only the ESP8266 carries the current build.
 
 | Board | Port | Build on it | State |
 |---|---|---|---|
 | ESP32 | COM12 (CH9102 adapter) | `cc1668a` | Booted cleanly at -49 dBm. Not re-tested by the owner since that reflash. |
 | ESP32-C3 Super Mini | COM13 (native USB) | `cc1668a` | Booted cleanly. Channel 2's supply relay is saved as ON from earlier testing. |
-| ESP8266 with a 4-relay module | not noted | the owner's own 4-relay edit (`/hwtog1`..`4`), never committed | Worked for him. Relays on GPIO5, 4, 13, 12; he says the module is active LOW. |
+| ESP8266 with a 4-relay module (ESP8266EX, MAC AA:BB:CC:DD:EE:FF) | COM5 (CP2102 adapter) | `556991a` plus the uncommitted device-registry stage, flashed 2026-10-20 | Boots at -22 dBm, IP 192.168.1.x. Sections A and F of TESTS.md passed. Starts with an empty device list after this first flash. |
 
 All boards use the same bot token. **Power only one at a time**, or they compete for messages.
 
-**Network.** The boards join `<your-wifi-ssid>` (in `src/secrets.h`, gitignored). The ESP32 gets `192.168.1.x`, the C3 `192.168.1.x`. The earlier network, `<your-wifi-ssid>`, was too weak where the boards sit (-80 dBm and worse). The ESP8266's fixed `/wol` and `/ping` target is also in `secrets.h`.
+**Network.** The boards join `<your-wifi-ssid>` (in `src/secrets.h`, gitignored). The ESP32 gets `192.168.1.x`, the C3 `192.168.1.x`. The earlier network, `<your-wifi-ssid>`, was too weak where the boards sit (-80 dBm and worse). `MAC_ADDR` and `PC_IP` are no longer used and can be deleted from the owner's `secrets.h`.
 
 **Test rig so far.** A breadboard. On the ESP32: LEDs from the relay pins to ground (lit = relay idle, dark = energised) and jumpers from sense pins to ground (grounded = "machine on"). On the C3: nothing confirmed attached. The ESP8266 has a real 4-relay module. No sense circuits or machines have been connected to any board.
 
+## Last stage: device registry and /scan on the ESP8266 (done, uncommitted)
+
+Started 2026-10-15, finished 2026-10-20: flashed over USB, section F of `TESTS.md` passed from Telegram, docs updated. **Not committed yet.** Record: section 6d of the plan, extended.
+
+**Agreed with the owner.** Bring the ESP32's device registry to the ESP8266: `/add`, `/devices`, `/remove`, `/select`, `/bind <name> <1-4>`, `/unbind`, `/wol` and `/ping` on the selected device, device names in `/pwstat`, `/help` topics. Also `/scan` and `/add` by IP, MAC or scan row. Retire `MAC_ADDR` and `PC_IP` from `secrets.h` (the owner will `/add` and `/select` his PC once). Same limit of 10 devices. **The owner asked for native tests and a check on the ESP itself (over serial) before he tests from Telegram.**
+
+**What was done:**
+
+- `lib/core/core/kvtext.*`: key/value table as escaped `key=value` lines. Test `test/test_kvtext`: 6 cases, passing.
+- `src/file_prefs.*` (ESP8266 only): `FilePrefs`, the subset of `Preferences` that `devices.cpp` uses (`begin`, `end`, `getInt`, `putInt`, `getString`, `putString`, `remove`), typedef'd to `Preferences`. One LittleFS file per namespace, `/<ns>.kv`, loaded at `begin()`, written once at `end()` if changed: to `.tmp`, then renamed over. A leftover `.tmp` is ignored. The board's layout is `eagle.flash.4m1m.ld`, so there is a 1 MB file area; LittleFS formats it on first mount.
+- `src/devices.cpp`: guard removed; includes `file_prefs.h` on ESP8266, `<Preferences.h>` on ESP32. No other change.
+- `src/arp.cpp`: guard removed. On ESP8266 it finds the station `netif` by matching `WiFi.localIP()` in `netif_list` (falls back to `netif_default`), and the lock macros are empty (lwIP runs on the loop thread there).
+- `src/scan.cpp` / `scan.h`: guard removed; includes `ESP8266WiFi.h` on ESP8266.
+- `src/main.cpp`: `arp.h` and `scan.h` included for all boards; `setupArp()` (with a serial warning if it fails) and `handleScan()` run on all boards.
+- The temporary experiment in `src/main.cpp` ran on 2026-10-20 and has been removed. Results: saving a device 241 ms, selecting 91 ms, removing 35 ms; the device survived a reset; ARP resolved the gateway in 11 ms; a scan of .1-.30 found 9 hosts, then 7 on the next boot (two phones, probably asleep), in about 5 seconds.
+- `src/commands.cpp`: one command set for all boards. Board-specific only: `BOARD_NAME`, `resetReasonText()`, the pin snapshot in `/version`. Channel ranges come from `CHANNEL_COUNT`.
+- `src/secrets.h.example`: `MAC_ADDR` and `PC_IP` removed; the owner can delete them from his `secrets.h`.
+- Native tests: 68 passing. All three environments compile. ESP8266 RAM 46.5% (was 42.4%), flash 50.9% (was 46.0%).
+- Docs: README, `CLAUDE.md`, `architecture.md`, `platform-notes.md` (ESP8266 ARP and LittleFS), plan section 6d, `TESTS.md` section F.
+
+Seen on every ESP8266 boot, before and after this stage's changes: "Unable to connect to Telegram server", then "Telegram connected" about 1.7 s later. Harmless so far; not investigated.
+
+Section B of `TESTS.md` (ESP32 spot check) is still open and now also covers this stage's shared changes (the ESP32 and C3 run the same `commands.cpp`); run it before merging into `main`.
+
 ## Open items, most useful first
 
-1. **Test the ESP8266 channel build** - [TESTS.md](TESTS.md) section A. Never flashed.
+1. **ESP8266: done.** Section A (channels) passed on 2026-10-15, section F (device registry, scan) on 2026-10-20. Only the optional button-wiring checks (A16 to A19) are open, for if a relay is ever wired to a power button. Commit this stage when the owner says.
 2. **Spot-check the ESP32** after the channel code was shared - section B.
 3. **Exercise the C3's relay and sense pins** - section C. Never done. Do not connect an LED from GPIO2 to ground.
-4. **Merge the feature branch into `main`** once A and B pass. The owner says when.
+4. **Merge the feature branch into `main`** once B passes. The owner says when.
 5. **Real hardware** - section D.
 6. **Watch for restarts and slow polls** - section E. The C3 used to restart on the watchdog because a Telegram reconnect could block for 30 s + 120 s; the limits are now 5 s and 8 s under a 30 s watchdog. No slow reconnect has been seen since, so the fix is reasoned, not demonstrated.
 
 ### ESP8266: what it has and what it can't do
 
-- Has: four channels by number, saved relay state, restart reason. Wiring, relay polarity and sense pins are per channel in the `ESP8266` block of `config.h` (default: all supply, all active LOW, no sense pins).
-- Not brought over, by the owner's choice for now: the device registry (`/add`, `/devices`, `/select`, `/bind`) and `/scan`. Both are feasible; the registry needs a storage layer (no `Preferences` on this chip) and the scan needs `arp.cpp` ported to its lwIP, which can only be confirmed on the board.
+- Has: the full command set, with four channels, saved relay state (EEPROM), the device registry (LittleFS), `/scan`, restart reason. Wiring, relay polarity and sense pins are per channel in the `ESP8266` block of `config.h` (default: all supply, all active LOW, no sense pins).
 - Hardware limits: no pin latch, so an energised relay drops at every reset until boot restores it, including the 10-hour self-restart; one spare sense-capable pin (GPIO14); no internal pull-downs.
 - Not done there: the Telegram reconnect limits. Its watchdog is fixed at 8 seconds.
 
@@ -61,7 +84,6 @@ Do not start these without the owner asking.
 | Power-change notifications (message when a sense line changes) | Deferred. |
 | Health-based restart instead of the fixed 10 hours | Deferred. Less pressing now that relay pins are latched through restarts. |
 | Inline keyboard buttons | Deferred. |
-| Device registry and `/scan` on the ESP8266 | Deferred by the owner on 2026-10-11; see above. |
 | A separate `CHANNEL_WIRING` for the C3 | Not needed now that the C3 has five complete channels. |
 
 ## How this work has been done

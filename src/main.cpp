@@ -19,11 +19,8 @@
 #include "ota.h"
 #include "commands.h"
 #include "channels_hw.h"
-
-#if defined(ARDUINO_ARCH_ESP32)
 #include "arp.h"
 #include "scan.h"
-#endif
 
 unsigned long previousReset;
 unsigned long lastWifiCheck = 0;
@@ -104,9 +101,7 @@ void setup() {
   setupOTA();
   setupTelegramBot();
 
-#if defined(ARDUINO_ARCH_ESP32)
-  setupArp();
-#endif
+  if (!setupArp()) Serial.println("ARP: no network interface found; /scan and /add will not work");
 
   digitalWrite(ledPin, HIGH); // turn the LED on
   armRunWatchdog();
@@ -115,9 +110,7 @@ void setup() {
 
 void loop() {
   handleOTA();
-#if defined(ARDUINO_ARCH_ESP32)
   handleScan();
-#endif
 
   TBMessage msg;
   // getNewMessage() also reconnects to Telegram when the connection has

@@ -9,25 +9,27 @@ Written 2026-10-11. Every test here is open: none has been run on the build it n
 - Check what is wired to a board before flashing it. Relay pins are driven at boot.
 - `/version` after flashing should show today's build date and the right board name.
 
-## A. ESP8266: the new channel build (never flashed)
+## A. ESP8266: the new channel build
+
+**A1 to A15 passed on 2026-10-15** (owner, on his board, build `556991a`).
 
 Relays on GPIO5, 4, 13, 12 = channels 1 to 4. All four are set as supply relays, active LOW, no sense lines (`config.h`, `ESP8266` block).
 
-- [ ] A1. After flashing, all four relays are off. `/pwstat` lists four channels, each "relay off".
-- [ ] A2. `/on 1`: relay 1 closes, reply "Channel 1: relay switched ON."
-- [ ] A3. `/on 1` again: "Already on", nothing moves.
-- [ ] A4. `/tog 1` within 5 seconds of A2: refused ("Too soon"). After 5 seconds: relay 1 opens.
-- [ ] A5. `/on 1`, `/on 2`, `/on 3`, `/on 4` (5 seconds apart is not needed, they are different channels): each closes its own relay and no other. `/pwstat` shows all four ON.
-- [ ] A6. `/off 3`: only relay 3 opens. `/pwstat 3` shows "relay OFF | supply, no sense line".
-- [ ] A7. `/restart`: the relays that were on drop briefly and come back. Note roughly how long they are off.
-- [ ] A8. `/version`: "Last restart: software restart", and a signal figure.
-- [ ] A9. Unplug the ESP and plug it back in: the same relays come back on. `/version` then says "power-on".
-- [ ] A10. `/on 5`, `/on 0`, `/on nas`: "Channel must be 1 to 4."
-- [ ] A11. A bare `/on`, `/off`, `/tog`: a usage line, nothing moves.
-- [ ] A12. `/hwtog1`: "Unknown command."
-- [ ] A13. `/help` and `/start` list `/on`, `/off`, `/off -f`, `/tog`, `/pwstat` and no `/hwtog`.
-- [ ] A14. `/wol`, `/ping`, `/extip`, `/uptime`, `/ledon`, `/ledoff` still work.
-- [ ] A15. A fast run of eight `/ledon` / `/ledoff`: all are answered and the ESP does not restart.
+- [x] A1. After flashing, all four relays are off. `/pwstat` lists four channels, each "relay off".
+- [x] A2. `/on 1`: relay 1 closes, reply "Channel 1: relay switched ON."
+- [x] A3. `/on 1` again: "Already on", nothing moves.
+- [x] A4. `/tog 1` within 5 seconds of A2: refused ("Too soon"). After 5 seconds: relay 1 opens.
+- [x] A5. `/on 1`, `/on 2`, `/on 3`, `/on 4` (5 seconds apart is not needed, they are different channels): each closes its own relay and no other. `/pwstat` shows all four ON.
+- [x] A6. `/off 3`: only relay 3 opens. `/pwstat 3` shows "relay OFF | supply, no sense line".
+- [x] A7. `/restart`: the relays that were on drop briefly and come back. Note roughly how long they are off.
+- [x] A8. `/version`: "Last restart: software restart", and a signal figure.
+- [x] A9. Unplug the ESP and plug it back in: the same relays come back on. `/version` then says "power-on".
+- [x] A10. `/on 5`, `/on 0`, `/on nas`: "Channel must be 1 to 4."
+- [x] A11. A bare `/on`, `/off`, `/tog`: a usage line, nothing moves.
+- [x] A12. `/hwtog1`: "Unknown command."
+- [x] A13. `/help` and `/start` list `/on`, `/off`, `/off -f`, `/tog`, `/pwstat` and no `/hwtog`.
+- [x] A14. `/wol`, `/ping`, `/extip`, `/uptime`, `/ledon`, `/ledoff` still work.
+- [x] A15. A fast run of eight `/ledon` / `/ledoff`: all are answered and the ESP does not restart.
 
 If the relays act inverted (on when the bot says off), the module is active HIGH: set `RELAY_ACTIVE` for those channels to `ACTIVE_HIGH` and reflash.
 
@@ -37,6 +39,23 @@ Optional, only if a relay will be wired to a power button: set that channel to `
 - [ ] A17. `/on 4` and `/off 4`: refused, "no sense line".
 - [ ] A18. `/off -f 4`: relay 4 closes for 5 seconds and opens; the bot stays alive.
 - [ ] A19. `/restart` straight after `/tog 4`: relay 4 stays open after boot.
+
+## F. ESP8266: device registry and /scan
+
+**Passed on 2026-10-20** (owner, from Telegram, uncommitted build flashed over USB that day; reported as "the test went fine", not item by item). Before that, over serial: a device saved to LittleFS survived a reset and was removed, ARP resolved the gateway in 11 ms, and a scan of .1 to .30 found 9 hosts in about 5 seconds. The board started with no saved devices, so `/wol` and `/ping` answered "No device selected" until the PC was added and selected.
+
+- [x] F1. `/scan`: a numbered list, about 5 seconds per 30 addresses. The bot answers `/alive` while it runs.
+- [x] F2. `/add pc #<row>` from that list; `/devices` shows it with IP and MAC.
+- [x] F3. `/add nas 192.168.1.x` (by IP) and `/add x AA:BB:...` (by MAC; sweeps .1 to .254, then confirms). A MAC that isn't on the network is saved MAC only.
+- [x] F4. `/select pc`, then `/wol` and `/ping` act on the PC.
+- [x] F5. `/bind pc 1`: then `/on pc`, a bare `/on` and `/off`, and `/pwstat` showing "pc (selected)" on channel 1. `/bind pc 5` is refused (1-4).
+- [x] F6. `/unbind pc`: no relay moves; a bare `/on` explains it has no channel.
+- [x] F7. `/restart`, then a power cycle: devices, selection and binding are all still there.
+- [x] F8. `/remove nas`; `/devices` no longer lists it. Fill up to 10 devices: the 11th is refused.
+- [x] F9. `/help`, `/help devices`, `/start`: the ESP32 topics, with "1-4" for channels.
+- [x] F10. A fast run of eight commands mixing `/devices`, `/pwstat`, `/ledon`: all answered, no restart (the ESP8266 watchdog is 8 seconds).
+
+A10 and A13 above now read differently: `/on nas` says "No channel or saved device named 'nas'", and `/help` has topics.
 
 ## B. ESP32: spot check after the channel code was shared
 

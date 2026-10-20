@@ -227,6 +227,16 @@ with the owner:
   every reset until boot restores it (R-rules about relays not moving across a
   restart cannot be met on this chip); one spare sense-capable pin (GPIO14).
 
+**Extended 2026-10-15 to 2026-10-20: the registry came over after all.**
+Agreed with the owner: the ESP8266 gets the same command set as the ESP32
+boards (`/add`, `/devices`, `/remove`, `/select`, `/bind`, `/unbind`,
+`/scan`, `/wol` and `/ping` on the selected device, device names in
+`/pwstat`, `/help` topics), with the same 10-device limit. `MAC_ADDR` and
+`PC_IP` are retired from `secrets.h`. The registry is stored on LittleFS
+through a `Preferences` stand-in (`file_prefs.*`, format in `core/kvtext`).
+Checked over serial first, then tested by the owner from Telegram on
+2026-10-20 (TESTS.md section F).
+
 ## 7. Deferred (not in this round)
 
 - Power-change notifications when a sense line changes.

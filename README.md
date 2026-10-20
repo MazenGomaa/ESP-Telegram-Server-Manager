@@ -22,13 +22,13 @@ Only one Telegram account, set at build time, can give it commands.
 | Area | Commands | Boards |
 |---|---|---|
 | Power channels: relay + sense-line pairs (five; four on ESP8266) | `/on`, `/off`, `/tog`, `/pwstat` | all |
-| Naming a channel after a device | `/bind`, `/unbind` | ESP32, ESP32-C3 |
+| Naming a channel after a device | `/bind`, `/unbind` | all |
 | Network | `/wol`, `/ping`, `/extip` | all |
-| Device registry: named devices saved in flash | `/scan`, `/add`, `/devices`, `/remove`, `/select` | ESP32, ESP32-C3 |
+| Device registry: named devices saved in flash | `/scan`, `/add`, `/devices`, `/remove`, `/select` | all |
 | The ESP itself | `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota` | all |
 | Help | `/start`, `/help` | all |
 
-The ESP8266 build is reduced: four power channels addressed by number, no device registry, and a single fixed target for `/wol` and `/ping`. See [ESP8266](#esp8266).
+The ESP8266 has four power channels instead of five, and no pin latch through a restart. See [ESP8266](#esp8266).
 
 ## Supported boards
 
@@ -36,7 +36,7 @@ The ESP8266 build is reduced: four power channels addressed by number, no device
 |---|---|
 | ESP32 | Fully tested, on a breadboard with LEDs on the relay pins and jumpers on the sense pins. Not yet tested with real relays and machines. |
 | ESP32-C3 (Super Mini) | Runs the same firmware. Boot, commands, scanning and the restart latch are checked on a bare breadboard; the relay and sense pins have not been exercised with LEDs or real hardware. |
-| ESP8266 | Reduced build for a 4-relay module: the same power channels and commands, by number only, with relay state saved across restarts. No device registry or scanning. Compiled; not yet tested on the board in this form. |
+| ESP8266 | Same commands, on a 4-relay module: four power channels with relay state saved across restarts, and the device registry and scanning. Tested by the owner on his board with a 4-relay module. |
 
 Board differences (pins, watchdog, TLS setup, ping) are handled at compile time. You pick the build environment for your board and wire it to match.
 
@@ -48,8 +48,9 @@ This is a [PlatformIO](https://platformio.org/) project. Libraries and board pac
 2. Copy `src/secrets.h.example` to `src/secrets.h` and fill in:
    - your Wi-Fi name and password,
    - your Telegram bot token (from [@BotFather](https://t.me/BotFather)),
-   - your own Telegram user ID, the only account the bot will obey,
-   - on ESP8266 only, the target PC's MAC and IP address. ESP32 boards ignore these two; you add devices from Telegram.
+   - your own Telegram user ID, the only account the bot will obey.
+
+   Machines are added later, from Telegram (see [First steps](#first-steps)).
 3. Wire the board as described under [Wiring](#wiring).
 4. Build and flash the environment for your board (`esp32`, `esp32c3` or `esp8266`):
    ```
@@ -151,12 +152,13 @@ What is different on this board:
 - **At most one sense line.** With four pins on relays, GPIO14 is the only one left that is free at boot and has a pull-up. Put it in `SENSE_PINS` for the channel that needs it. An active-high sense line needs its own pull-down resistor; the ESP8266 has none built in.
 - **A button channel without a sense line** only answers `/tog` and `/off -f`. `/on` and `/off` are refused, because the bot can't tell which way a press would go.
 - **Relays drop for about a second at every restart.** The ESP8266 can't latch a pin through a reset. A supply relay that was on comes back on from the saved state as soon as the ESP has started. This happens at `/restart`, after an OTA update, and at the restart the ESP does by itself every 10 hours. A supply that must never blink should go through the relay's normally-closed contact, with `SUPPLY_NC` set.
+- **Saved devices live in a file** on the chip's flash (LittleFS) rather than in NVS. The first boot after flashing formats that area, so the list starts empty.
 
 ## User manual
 
 Send commands to your bot in Telegram. `/start` shows the everyday ones; `/help` shows all of them, and `/help power`, `/help net`, `/help devices` or `/help esp` shows one group. An unknown command gets "Unknown command".
 
-Everything in this section applies to ESP32 and ESP32-C3. The ESP8266 commands are listed [at the end](#esp8266-commands).
+Everything in this section applies to all three boards. On the ESP8266, channels are `1` to `4`, and `/version` leaves out the pin readings.
 
 ### First steps
 
@@ -172,7 +174,7 @@ You can skip the names entirely and use channel numbers: `/on 1`, `/pwstat 4`.
 
 Power commands act on a **target**:
 
-- a channel number, `1` to `5`, or
+- a channel number, `1` to `5` (`1` to `4` on ESP8266), or
 - the name of a saved device that is bound to a channel.
 
 If you leave the target out, `/on`, `/off` and `/tog` act on the device you chose with `/select`. If nothing is selected, or the selected device has no channel bound, nothing happens and the bot says why. Every reply names the channel it acted on.
@@ -204,7 +206,7 @@ sense off
 
 "relay" is the state of a supply relay. "sense" is what the machine itself reports. If a supply relay is ON but sense is off, the relay is closed and the machine still isn't powered. `/pwstat <target>` shows one channel with its wiring.
 
-**`/bind <name> <1-5>`** ties a saved device to a channel. **`/unbind <name>`** removes the tie. A channel holds one device at most, and neither command moves a relay.
+**`/bind <name> <channel>`** ties a saved device to a channel. **`/unbind <name>`** removes the tie. A channel holds one device at most, and neither command moves a relay.
 
 ### Network commands
 
@@ -241,15 +243,6 @@ Up to 10 named devices, saved in flash so they survive restarts.
   pio run -e esp32 -t upload --upload-port <that-ip>
   ```
   The bot messages you when the update starts and when it completes or fails. There is no password: the window can only be opened from your Telegram account, but anyone on the same network could upload during those 5 minutes.
-
-### ESP8266 commands
-
-`/wol`, `/ping`, `/extip`, `/uptime`, `/version`, `/alive`, `/restart`, `/ledon`, `/ledoff`, `/ota`, `/start` and `/help` work as above, with `/wol` and `/ping` always aimed at the MAC and IP in `secrets.h`. `/version` shows the build, why the ESP last restarted and the signal, without the pin readings.
-
-The power commands work as described under [Power commands](#power-commands), with two differences: the target is always a channel number, `1` to `4`, and it can't be left out.
-
-- **`/on 2`**, **`/off 2`**, **`/tog 2`**, **`/off -f 2`**
-- **`/pwstat`** lists the four channels; **`/pwstat 2`** shows one with its wiring.
 
 ## Behaviour you can rely on
 
