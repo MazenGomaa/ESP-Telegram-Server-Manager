@@ -19,6 +19,11 @@ void setupTelegramBot() {
   configTime(0, 0, "pool.ntp.org");      // get UTC time via NTP
 #if defined(ESP8266)
   secured_client.setTrustAnchors(&cert); // Add root certificate for api.telegram.org
+  // The default 16 KB receive buffer leaves the ESP8266 with ~6 KB of heap,
+  // and sends then stall and fail. Telegram accepts the TLS max fragment
+  // length extension, which BearSSL requests when its buffer is smaller.
+  // See docs/platform-notes.md.
+  secured_client.setBufferSizes(TELEGRAM_TLS_RX_BYTES, TELEGRAM_TLS_TX_BYTES);
 #elif defined(ARDUINO_ARCH_ESP32)
   secured_client.setCACert(telegram_cert); // Add root certificate for api.telegram.org
   // Bound how long a (re)connect can block; see WDT_RUN_TIMEOUT_S in config.h.

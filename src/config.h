@@ -95,6 +95,13 @@ const bool    SUPPLY_NC[CHANNEL_COUNT]      = {false, false, false, false, false
 const unsigned long BOT_MTBS = 3000;
 const unsigned long BOT_FAST_MTBS = 500;
 const unsigned long BOT_FAST_WINDOW_MS = 30000;
+// While a scan runs the bot doesn't poll at all (see main.cpp). The library
+// has no "stop", so the interval is set to an hour; it must stay below
+// UINT32_MAX / 10, since the library resets the connection after ten
+// intervals of silence. Polling resumes POLL_RESUME_DELAY_MS after the scan
+// ends, once the answer to the scan's result has been read.
+const unsigned long BOT_PAUSED_MTBS = 3600000;
+const unsigned long POLL_RESUME_DELAY_MS = 2000;
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
 const unsigned long WDT_BOOT_TIMEOUT_S = 60;    // watchdog timeout while setup() runs (ESP32/C3)
 // The run-time watchdog must be longer than the longest single blocking call
@@ -105,7 +112,9 @@ const unsigned long WDT_BOOT_TIMEOUT_S = 60;    // watchdog timeout while setup(
 const unsigned long WDT_RUN_TIMEOUT_S = 30;            // watchdog timeout once loop() is running (ESP32/C3)
 const unsigned long TELEGRAM_IO_TIMEOUT_MS = 5000;     // TCP connect and socket read/write limit (ESP32/C3)
 const unsigned long TELEGRAM_HANDSHAKE_TIMEOUT_S = 8;  // TLS handshake limit (ESP32/C3)
-const unsigned long SLOW_CALL_MS = 2000;               // log any Telegram poll that blocks longer than this
+const int TELEGRAM_TLS_RX_BYTES = 2048;  // ESP8266 TLS receive buffer (default 16 KB), see telegram_bot.cpp
+const int TELEGRAM_TLS_TX_BYTES = 1024;  // ESP8266 TLS send buffer
+const unsigned long SLOW_CALL_MS = 2000;              // log any Telegram poll that blocks longer than this
 const unsigned long WIFI_RETRY_MS = 30000;              // at boot, re-issue the Wi-Fi join this often while not connected
 const unsigned long WIFI_BOOT_RESTART_MS = 10UL * 60UL * 1000UL;  // last resort: restart the chip after this long with no Wi-Fi at boot
 const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps the OTA listener active

@@ -44,7 +44,7 @@ Optional, only if a relay will be wired to a power button: set that channel to `
 
 **Passed on 2026-10-20** (owner, from Telegram, uncommitted build flashed over USB that day; reported as "the test went fine", not item by item). Before that, over serial: a device saved to LittleFS survived a reset and was removed, ARP resolved the gateway in 11 ms, and a scan of .1 to .30 found 9 hosts in about 5 seconds. The board started with no saved devices, so `/wol` and `/ping` answered "No device selected" until the PC was added and selected.
 
-- [x] F1. `/scan`: a numbered list, about 5 seconds per 30 addresses. The bot answers `/alive` while it runs.
+- [x] F1. `/scan`: a numbered list, about 5 seconds per 30 addresses. (Changed since: commands sent during a scan are now ignored; see F11.)
 - [x] F2. `/add pc #<row>` from that list; `/devices` shows it with IP and MAC.
 - [x] F3. `/add nas 192.168.1.x` (by IP) and `/add x AA:BB:...` (by MAC; sweeps .1 to .254, then confirms). A MAC that isn't on the network is saved MAC only.
 - [x] F4. `/select pc`, then `/wol` and `/ping` act on the PC.
@@ -54,6 +54,12 @@ Optional, only if a relay will be wired to a power button: set that channel to `
 - [x] F8. `/remove nas`; `/devices` no longer lists it. Fill up to 10 devices: the 11th is refused.
 - [x] F9. `/help`, `/help devices`, `/start`: the ESP32 topics, with "1-4" for channels.
 - [x] F10. A fast run of eight commands mixing `/devices`, `/pwstat`, `/ledon`: all answered, no restart (the ESP8266 watchdog is 8 seconds).
+
+Fixed after F passed (2026-10-20): the list often didn't arrive. Two causes, see platform-notes.md: too little heap on ESP8266 (TLS buffers reduced), and sending while a poll reply sat unread (polling paused during a scan).
+
+- [x] F11. Six `/scan` in a row, about 20 s apart: all six lists arrive, polling resumes about 10 s after each (serial `[scan] ... polling resumed after 10042ms`), free heap steady at about 20 KB. Passed 2026-10-20.
+- [x] F12. `/alive` sent during a scan: no answer; serial shows `discarded: sent during a scan`. A `/alive` sent after the list arrives is answered. Passed 2026-10-20 (owner).
+- [ ] F13. `/add x <mac>` no longer scans (changed 2026-10-20). With a MAC from the last `/scan`: replies at once "Added x: <ip> / <mac>". With a MAC not in it: "Added x with MAC ... only", and `/devices` shows no IP. After `/restart` (the scan list is lost) the same MAC gives MAC only.
 
 A10 and A13 above now read differently: `/on nas` says "No channel or saved device named 'nas'", and `/help` has topics.
 
@@ -75,6 +81,11 @@ The channel commands were restructured so the ESP8266 could use them. Behaviour 
 Carried over from before (never run on the ESP32 since the Telegram reconnect limits went in):
 
 - [ ] B11. A fast run of eight `/ledon` / `/ledoff`: replies keep up, no restart.
+
+Added 2026-10-20 (shared changes made for the ESP8266, kept on all boards by the owner's choice):
+
+- [ ] B12. `/scan` several times in a row: every list arrives; `/alive` sent during a scan gets no answer, one sent after the list does.
+- [ ] B13. `/add x <mac>` replies at once: with the IP if the MAC is in the last scan, MAC only otherwise (as F13).
 
 ## C. ESP32-C3 Super Mini: relay and sense pins (never exercised)
 

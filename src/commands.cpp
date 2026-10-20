@@ -322,6 +322,8 @@ static const char *const SCAN_BUSY = "A scan is already running. Wait for it to 
 // Sends the result of a full scan: a numbered list of what answered. A row
 // whose MAC belongs to a saved device also shows that device's name.
 static void reportScan(const std::vector<ScanEntry> &found) {
+  Serial.printf("[scan] t=%lus finished, %u found, free heap %u\n", millis() / 1000, (unsigned)found.size(),
+                (unsigned)ESP.getFreeHeap());
   if (found.empty()) {
     bot.sendTo(MY_ID, "Scan finished: no devices found.");
     return;
@@ -339,7 +341,8 @@ static void reportScan(const std::vector<ScanEntry> &found) {
 }
 
 // /scan runs in the background: this only starts it. The list is sent when
-// the scan ends, and the bot keeps answering other commands meanwhile.
+// the scan ends. Telegram isn't polled meanwhile, and commands sent during
+// the scan are discarded (see updatePollPause() in main.cpp).
 static void scanCommand(TBMessage &msg, const String &text) {
   int startOctet = 1;
   int endOctet = 50;
@@ -347,15 +350,13 @@ static void scanCommand(TBMessage &msg, const String &text) {
     bot.sendMessage(msg, "Usage: /scan [start] [end] - both between 1 and 254, start not above end");
     return;
   }
-  bool started = startScan(startOctet, endOctet, "", [](const std::vector<ScanEntry> &found, const ScanEntry *) {
-    reportScan(found);
-  });
+  bool started = startScan(startOctet, endOctet, [](const std::vector<ScanEntry> &found) { reportScan(found); });
   if (!started) {
     bot.sendMessage(msg, SCAN_BUSY);
     return;
   }
   bot.sendMessage(msg, "Scanning " + String(startOctet) + "-" + String(endOctet) + ", about " +
-                           String(scanSeconds(startOctet, endOctet)) + " seconds. I'll send the list when it's done.");
+                           String(scanSeconds(startOctet, endOctet)) + " seconds. I'll send the list when it's done; commands sent until then are ignored.");
 }
 
 static void bindCommand(TBMessage &msg, const std::vector<std::string> &args) {
@@ -428,27 +429,21 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
       bot.sendMessage(msg, "Invalid MAC address. Expected format: AA:BB:CC:DD:EE:FF");
       return;
     }
-    // Looking for a MAC means sweeping the whole /24, which takes a while,
-    // so it runs in the background and the device is saved when it ends.
-    bool started = startScan(1, 254, target, [name, target, fullMessage](const std::vector<ScanEntry> &, const ScanEntry *match) {
-      if (match != nullptr) {
-        String ip = match->ip.toString();
-        bot.sendTo(MY_ID, saveDevice(name, ip, target) ? String("Added " + name + ": " + ip + " / " + target) : fullMessage);
-      } else if (deviceExists(name)) {
-        bot.sendTo(MY_ID, "Could not find " + target + " on the network right now. The existing entry for " + name + " was left unchanged.");
-      } else {
-        // A machine that is off can't answer the scan, but /wol only needs the MAC.
-        bot.sendTo(MY_ID, saveDevice(name, "", target)
-                              ? String("Added " + name + " with MAC " + target + " only: it was not found on the network right now. /wol will work; /add it again while it is on so /ping has an IP.")
-                              : fullMessage);
-      }
-    });
-    if (!started) {
-      bot.sendMessage(msg, SCAN_BUSY);
-      return;
+    // The IP comes from the last /scan, if that MAC is in it. Nothing is
+    // sent on the network: a machine that is off is saved by MAC alone,
+    // which is all /wol needs.
+    String ip = "";
+    for (const ScanEntry &entry : lastScan()) {
+      if (entry.mac == target) ip = entry.ip.toString();
     }
-    bot.sendMessage(msg, "Looking for " + target + " on the network, up to " + String(scanSeconds(1, 254)) +
-                             " seconds. I'll confirm when " + name + " is saved.");
+    if (!saveDevice(name, ip, target)) {
+      bot.sendMessage(msg, fullMessage);
+    } else if (ip != "") {
+      bot.sendMessage(msg, "Added " + name + ": " + ip + " / " + target);
+    } else {
+      bot.sendMessage(msg, "Added " + name + " with MAC " + target + " only: it is not in the last /scan. /wol will work. "
+                           "For /ping it needs an IP: /scan while it is on, then /add it again.");
+    }
   } else if (target.indexOf('.') >= 0) {
     IPAddress ip;
     if (!ip.fromString(target)) {

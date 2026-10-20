@@ -237,6 +237,18 @@ through a `Preferences` stand-in (`file_prefs.*`, format in `core/kvtext`).
 Checked over serial first, then tested by the owner from Telegram on
 2026-10-20 (TESTS.md section F).
 
+**Decided 2026-10-20, all boards:**
+
+- Telegram is not polled while a scan runs, and commands sent during a
+  scan are discarded, not run late (owner's choice over answering them
+  afterwards). Needed on the ESP8266, whose TLS client can't send while a
+  reply sits unread; kept shared so every board behaves the same.
+- `/add <name> <mac>` no longer sweeps the network: it takes the IP from the
+  last scan's list if the MAC is in it, and saves the MAC alone otherwise.
+  Re-adding replaces the entry; no special case for keeping an old IP.
+- ESP8266 TLS buffers reduced to 2 KB / 1 KB (max fragment length), which
+  took free heap from about 8 KB to 22 KB.
+
 ## 7. Deferred (not in this round)
 
 - Power-change notifications when a sense line changes.

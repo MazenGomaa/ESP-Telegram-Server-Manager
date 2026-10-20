@@ -21,6 +21,7 @@
 #include "channels_hw.h"
 #include "arp.h"
 #include "scan.h"
+#include "core/pollpause.h"
 
 unsigned long previousReset;
 unsigned long lastWifiCheck = 0;
@@ -105,12 +106,41 @@ void setup() {
 
   digitalWrite(ledPin, HIGH); // turn the LED on
   armRunWatchdog();
-  Serial.println("Setup done");
+  Serial.printf("Setup done. Free heap: %u bytes\n", (unsigned)ESP.getFreeHeap());
+}
+
+// Telegram is not polled while a scan runs. The scan's result is sent from
+// the background, and on ESP8266 a TLS write fails while a poll reply sits
+// unread on the connection, so the list was lost whenever one had just
+// arrived (see docs/platform-notes.md). With polling paused, only replies
+// already on their way arrive, and loop() keeps reading them. The pause
+// lasts POLL_RESUME_DELAY_MS past the end of the scan, so the answer to the
+// list is read before polling resumes; otherwise the library would see a
+// long silence and reconnect. Commands sent during the pause are discarded.
+core::PollPause pollPause;
+unsigned long scanLastSeenAt = 0;
+unsigned long pauseStartedAt = 0;
+
+static void updatePollPause() {
+  if (scanRunning()) {
+    if (!pollPause.active()) {
+      pollPause.begin((long)time(nullptr));
+      bot.setUpdateTime(BOT_PAUSED_MTBS);
+      pauseStartedAt = millis();
+      Serial.printf("[scan] t=%lus polling paused\n", millis() / 1000);
+    }
+    scanLastSeenAt = millis();
+  } else if (pollPause.active() && millis() - scanLastSeenAt > POLL_RESUME_DELAY_MS) {
+    pollPause.end((long)time(nullptr));
+    bot.setUpdateTime(fastPolling ? BOT_FAST_MTBS : BOT_MTBS);
+    Serial.printf("[scan] t=%lus polling resumed after %lums\n", millis() / 1000, millis() - pauseStartedAt);
+  }
 }
 
 void loop() {
   handleOTA();
   handleScan();
+  updatePollPause();
 
   TBMessage msg;
   // getNewMessage() also reconnects to Telegram when the connection has
@@ -121,26 +151,29 @@ void loop() {
     Serial.printf("[slow] Telegram poll blocked for %lums, rssi=%d\n", millis() - pollStart, WiFi.RSSI());
   }
   feedWatchdog();
-  if (gotMessage) {
+  if (gotMessage && pollPause.discards(msg.date)) {
+    Serial.printf("[msg] t=%lus %.12s discarded: sent during a scan\n", millis() / 1000, msg.text.c_str());
+  } else if (gotMessage) {
     // Timing line for diagnosing slow replies: how old the message was when
     // it reached us (Telegram's timestamp vs. our NTP clock) and how long
     // the handler ran.
     unsigned long handleStart = millis();
     long age = (long)time(nullptr) - (long)msg.date;
     handleNewMessage(msg);
-    Serial.printf("[msg] t=%lus age=%lds handled in %lums rssi=%d\n", handleStart / 1000, age,
+    Serial.printf("[msg] t=%lus %.12s age=%lds handled in %lums rssi=%d\n", handleStart / 1000, msg.text.c_str(), age,
                   millis() - handleStart, WiFi.RSSI());
 
     // The library fetches one message per poll. While the owner is actively
     // sending commands, poll quickly so a run of them doesn't queue up.
+    // During a scan pause the rate is restored when the pause ends.
     if (!fastPolling) {
       fastPolling = true;
-      bot.setUpdateTime(BOT_FAST_MTBS);
+      if (!pollPause.active()) bot.setUpdateTime(BOT_FAST_MTBS);
     }
     lastMessageAt = millis();
   } else if (fastPolling && millis() - lastMessageAt > BOT_FAST_WINDOW_MS) {
     fastPolling = false;
-    bot.setUpdateTime(BOT_MTBS);
+    if (!pollPause.active()) bot.setUpdateTime(BOT_MTBS);
   }
 
   if (millis() - lastWifiCheck > 30000) {

@@ -84,7 +84,7 @@ Seen on the owner's network on 2026-10-05: `/scan` missed a wired host (`.9`) th
 - At one request every 150 ms, the wired hosts were found on every run.
 - Wi-Fi clients answer more slowly (110–390 ms measured) and a sleeping phone sometimes not at all.
 
-The cause was not pinned down; the pattern fits something on the network limiting how fast broadcast frames are forwarded. The scan now sends one request every 150 ms and looks for each answer for 600 ms. This is slower (about 8 s for 50 addresses, 39 s for 254) but reliable, and it runs in the background so the bot keeps answering. The numbers are from one network; `ARP_REQUEST_GAP_MS` and `ARP_REPLY_WAIT_MS` in `config.h` are the knobs.
+The cause was not pinned down; the pattern fits something on the network limiting how fast broadcast frames are forwarded. The scan now sends one request every 150 ms and looks for each answer for 600 ms. This is slower (about 8 s for 50 addresses, 39 s for 254) but reliable, and it runs as a job, so `loop()` is never blocked (Telegram is not polled meanwhile; see below). The numbers are from one network; `ARP_REQUEST_GAP_MS` and `ARP_REPLY_WAIT_MS` in `config.h` are the knobs.
 
 ## `ping_sock: send error=0` means the target is absent
 
@@ -93,6 +93,24 @@ ESP-IDF's ping prints `E ping_sock: send error=0` twice during a `/ping` of a ho
 ## One Telegram message per poll
 
 AsyncTelegram2 asks for `"limit":1` on every `getUpdates`, so the bot receives at most one message per polling interval. At the original 3 s interval, a run of commands queued up: a capture on 2026-10-06 shows messages arriving 6, 9, 14 ... 27 seconds after they were sent, each handled in 2-3 ms. `loop()` now switches to `BOT_FAST_MTBS` (500 ms) for `BOT_FAST_WINDOW_MS` (30 s) after any message and back to `BOT_MTBS` (3 s) when idle. With that, a burst was handled at several commands per second with no poll taking over 150 ms.
+
+## ESP8266: the TLS buffer used most of the RAM
+
+With the ESP8266 core's default TLS buffers (16 KB receive, about 0.6 KB send) the bot had only 6 to 8 KB of heap left once connected. That was enough for replies, but not reliably: on 2026-10-20 a scan's result (a ~700-byte request) was sent with 5.5 KB or less free and the write stalled for about 10 s, after which the connection was dropped and the message lost. With 5.7 KB or more it went out in about 200 ms. Each scan left a little less heap, so in practice only the first scan after a boot delivered its list. The library's 2 KB request buffer also failed to allocate (`OOM: 0 -> 2064 bytes` in a debug build). An earlier crash (Exception 29, a null write inside the SDK's Wi-Fi code during a Telegram reconnect) was most likely the same shortage.
+
+`api.telegram.org` accepts the TLS max fragment length extension (checked with `openssl s_client -maxfraglen 512 -tlsextdebug`), and BearSSL requests it when its receive buffer is smaller than 16 KB. `telegram_bot.cpp` now calls `setBufferSizes(TELEGRAM_TLS_RX_BYTES, TELEGRAM_TLS_TX_BYTES)` (2048, 1024) on ESP8266. Free heap after boot went from about 8 KB to 22.5 KB, stayed at about 20 KB through six scans in a row, and all six lists arrived. The boot line "Setup done. Free heap: ..." shows it.
+
+## A background message must not be sent while a reply sits unread
+
+The ESP8266's TLS client refuses to write while the connection holds received data that hasn't been read (`WiFiClientSecureBearSSL.cpp`, "_run_until: Fatal protocol state"). A reply to a command is always sent right after the poll that brought the command has been read, so it never meets this. A scan result is sent whenever the job ends, and on 2026-10-20 one was lost with 415 unread bytes (a poll reply) on the connection; the next, with 0, went out. So Telegram is not polled while a scan runs (see the scan conventions in architecture.md): only replies already on their way can arrive, and `loop()` keeps reading them. The pause also discards commands sent during the scan, which the owner preferred to running them late.
+
+AsyncTelegram2 resets the connection after ten polling intervals without any reply. During the pause the interval is set to an hour, and polling resumes `POLL_RESUME_DELAY_MS` (2 s) after the scan, once the answer to the result has been read, so that check doesn't fire straight away and force a reconnect.
+
+Things ruled out on the way, so they don't need checking again: Telegram does not close an idle keep-alive connection within 20 s (probed from a PC); the router stayed in the ESP's ARP table during scans; the ESP stayed reachable on the LAN through two scans (130 of 130 pings answered). Once that day the ESP was unreachable from the LAN for several minutes, across a reboot, after many scans and failed reconnects; it came back after a reflash. That was not explained.
+
+## The "Unable to connect" line at every ESP8266 boot
+
+The first connect at boot fails with "Certificate is expired or not yet valid": NTP hasn't set the clock yet, so the certificate dates can't be checked. The library retries and the second attempt connects. Harmless.
 
 ## ESP32-C3 Super Mini pins
 

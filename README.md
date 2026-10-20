@@ -59,6 +59,33 @@ This is a [PlatformIO](https://platformio.org/) project. Libraries and board pac
    If your dev board differs from the default for that environment, change its `board =` line in `platformio.ini`.
 5. Open the serial monitor (`pio device monitor`, 115200 baud). You should see the Wi-Fi join, the signal strength, "Telegram connected" and "Setup done", and the bot sends you "Bot is alive!".
 6. In Telegram, send `/start`.
+7. Optional: give the bot a command menu. Send `/setcommands` to [@BotFather](https://t.me/BotFather), pick your bot, and paste:
+   ```
+   start - Everyday commands
+   help - All commands, or one group: power, net, devices, esp
+   pwstat - Power state of all channels, or one
+   on - Turn on a channel or device
+   off - Turn off; add -f to force a hung machine off
+   tog - Press the power button or flip the supply relay
+   wol - Wake the selected device (Wake-on-LAN)
+   ping - Check whether the selected device is on the network
+   scan - Scan the network; commands sent during it are ignored
+   add - Save a device: name plus ip, mac or #row
+   devices - List saved devices
+   select - Choose the default device
+   remove - Delete a saved device
+   bind - Tie a saved device to a channel
+   unbind - Untie a device from its channel
+   extip - External IP of this network
+   uptime - Time since boot
+   version - Firmware, last restart reason, signal
+   alive - Check the bot is running
+   ledon - Onboard LED on
+   ledoff - Onboard LED off
+   ota - Allow a firmware update for 5 minutes
+   restart - Restart the ESP
+   ```
+   The menu sends a command bare. Commands that take arguments (`/add pc #3`, `/bind pc 1`, `/off -f 2`) answer with their usage line; type those in full. The same list fits every board.
 
 `src/secrets.h` is gitignored and must never be committed.
 
@@ -218,11 +245,11 @@ sense off
 
 Up to 10 named devices, saved in flash so they survive restarts.
 
-- **`/scan [start] [end]`** lists what answers on the ESP's own network. With no arguments it covers addresses `.1` to `.50` and takes about 8 seconds; `/scan 1 254` covers everything and takes about 40. It runs in the background: the bot confirms it has started, keeps answering other commands, and sends the list when it finishes. Only one scan runs at a time. Each row shows a number, the last part of the IP address and the MAC address, plus the name if you've already saved that device. Phones that are asleep can be missed; scan again.
+- **`/scan [start] [end]`** lists what answers on the ESP's own network. With no arguments it covers addresses `.1` to `.50` and takes about 8 seconds; `/scan 1 254` covers everything and takes about 40. The bot confirms it has started and sends the list when it finishes. **Commands you send while a scan runs are ignored**, not run late: send them again once the list has arrived. Only one scan runs at a time. Each row shows a number, the last part of the IP address and the MAC address, plus the name if you've already saved that device. Phones that are asleep can be missed; scan again.
 - **`/add <name> <what>`** saves a device. `<what>` is one of:
   - `#3`: row 3 of the last scan. The list is forgotten at the next scan or restart.
   - an IP address, such as `192.168.1.42`. The device must be on, so the ESP can read its MAC.
-  - a MAC address, such as `AA:BB:CC:DD:EE:FF`. The ESP searches the whole network in the background (up to about 40 seconds) and messages you when it's saved. If the machine is off it is saved with the MAC only, which is enough for `/wol`; add it again while it is on to give `/ping` an address.
+  - a MAC address, such as `AA:BB:CC:DD:EE:FF`. Saved at once. If that MAC is in the last scan, its IP is saved too. If not, the device is saved with the MAC only, which is enough for `/wol`; to give `/ping` an address, `/scan` while the machine is on (`/scan 1 254` if it is above `.50`) and add it again.
 
   Adding a name that already exists updates it. Names can't contain `<`, `>` or `&`, and can't be only digits.
 - **`/devices`** lists the saved devices with their channel, IP and MAC, and marks the selected one.

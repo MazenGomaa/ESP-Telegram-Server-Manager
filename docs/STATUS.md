@@ -4,9 +4,17 @@ Updated 2026-10-20 as a handoff. Start here in a new session, then read `CLAUDE.
 
 **The test checklists are in [TESTS.md](TESTS.md).** That is the next thing to do.
 
+**Next, in order:**
+
+1. F13 on the ESP8266 (the new `/add <name> <mac>`), then commit and push the uncommitted work below when the owner says.
+2. Section B on the ESP32 (COM12), including B12 and B13, when the owner connects it.
+3. Merge into `main` once B passes.
+
+**What the ESP32 has not run yet.** It still carries `cc1668a`. Since then, shared code changed in three ways: restructured to serve the ESP8266 but meant to behave the same (`556991a`, `ad38fac`: channel count as a parameter, one `commands.cpp`); new behaviour on all boards (uncommitted: no polling and ignored commands during a scan, `/add` by MAC without a sweep, new serial log lines); and `cc1668a` itself (Telegram reconnect limits, fast polling), flashed but never re-tested by the owner. ESP8266-only changes (LittleFS registry, EEPROM relay state, smaller TLS buffers, the ESP8266 branch of `arp.cpp`) don't reach the ESP32. The owner chose on 2026-10-20 to keep the new behaviour shared rather than ESP8266-only. `esp32-complete` (`f4a0703`) is the fallback build.
+
 ## Where things stand
 
-**Code.** The work is on `feature/platformio-multichannel`, pushed to GitHub. It is **ahead of `main`** by the ESP8266 channel work of 2026-10-11 (tested on the ESP8266 on 2026-10-15). The ESP8266 device-registry stage below is finished and tested on the ESP8266 but **uncommitted**; commit when the owner says. Merge into `main` once section B of the tests (ESP32 spot check) passes. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 68 passing. All three environments compile.
+**Code.** The work is on `feature/platformio-multichannel`, pushed to GitHub. It is **ahead of `main`** by the ESP8266 channel work of 2026-10-11 (tested on the ESP8266 on 2026-10-15). The ESP8266 device-registry stage is committed (`ad38fac`). The work of 2026-10-20 (below: scan fix, `/add` by MAC, BotFather list) is on the ESP8266 but **uncommitted**. Merge into `main` once section B of the tests (ESP32 spot check) passes. The tag `esp32-complete` (`f4a0703`) marks the last build the owner tested fully on the ESP32. Native tests: 73 passing. All three environments compile.
 
 **What changed on 2026-10-11.** The ESP8266 moved from its own relay code to the shared power channels: four channels, `/on`, `/off`, `/off -f`, `/tog`, `/pwstat` by number, relay state saved in EEPROM and restored at boot, restart reason in `/version`. `/hwtog` is gone. To make that possible, `core::Channels` takes a channel count, `channels_hw.cpp` builds for all boards, and the channel commands in `commands.cpp` moved out of the ESP32-only block. ESP32 and C3 behaviour is meant to be unchanged but has not been re-run on a board. Record: section 6d of the plan.
 
@@ -16,7 +24,7 @@ Updated 2026-10-20 as a handoff. Start here in a new session, then read `CLAUDE.
 |---|---|---|---|
 | ESP32 | COM12 (CH9102 adapter) | `cc1668a` | Booted cleanly at -49 dBm. Not re-tested by the owner since that reflash. |
 | ESP32-C3 Super Mini | COM13 (native USB) | `cc1668a` | Booted cleanly. Channel 2's supply relay is saved as ON from earlier testing. |
-| ESP8266 with a 4-relay module (ESP8266EX, MAC AA:BB:CC:DD:EE:FF) | COM5 (CP2102 adapter) | `556991a` plus the uncommitted device-registry stage, flashed 2026-10-20 | Boots at -22 dBm, IP 192.168.1.x. Sections A and F of TESTS.md passed. Starts with an empty device list after this first flash. |
+| ESP8266 with a 4-relay module (ESP8266EX, MAC AA:BB:CC:DD:EE:FF) | COM5 (CP2102 adapter) | `ad38fac` plus the uncommitted work of 2026-10-20 (scan fix, `/add` by MAC), flashed that day | Boots at -22 dBm, IP 192.168.1.x. Sections A and F of TESTS.md passed. Free heap after boot 22.5 KB. |
 
 All boards use the same bot token. **Power only one at a time**, or they compete for messages.
 
@@ -24,9 +32,28 @@ All boards use the same bot token. **Power only one at a time**, or they compete
 
 **Test rig so far.** A breadboard. On the ESP32: LEDs from the relay pins to ground (lit = relay idle, dark = energised) and jumpers from sense pins to ground (grounded = "machine on"). On the C3: nothing confirmed attached. The ESP8266 has a real 4-relay module. No sense circuits or machines have been connected to any board.
 
-## Last stage: device registry and /scan on the ESP8266 (done, uncommitted)
+## Uncommitted work of 2026-10-20
 
-Started 2026-10-15, finished 2026-10-20: flashed over USB, section F of `TESTS.md` passed from Telegram, docs updated. **Not committed yet.** Record: section 6d of the plan, extended.
+Everything in this section is in the working tree, flashed on the ESP8266, not committed. Native tests: 73 passing; all three environments compile (ESP8266 RAM 46.7%, flash 50.9%).
+
+The README's setup steps now include a command list to paste into @BotFather's `/setcommands`, so Telegram shows a command menu. Adding a command now also means adding it there (architecture.md).
+
+### Fix: scan lists lost on the ESP8266
+
+After `ad38fac`, the owner found that `/scan` lists often never arrived. Two causes, both measured over serial (details and the dead ends in `platform-notes.md`):
+
+- **Too little heap.** The TLS client's 16 KB receive buffer left 6 to 8 KB free, and sends stalled and failed below about 5.6 KB. `setBufferSizes(2048, 1024)` on ESP8266 (Telegram accepts the max fragment length extension); free heap after boot is now 22.5 KB.
+- **Sending while a poll reply sat unread** fails on the ESP8266. Telegram is no longer polled while a scan runs (all boards; `updatePollPause()` in `main.cpp`, `core/pollpause` with a native test), and commands sent during a scan are discarded, as the owner chose.
+
+Tested by the owner: six scans in a row, all lists arrived (TESTS.md F11); commands sent during a scan are ignored (F12).
+
+### Change: `/add` by MAC without a sweep
+
+At the owner's request, `/add <name> <mac>` no longer runs a 40-second sweep. It saves at once, taking the IP from the last scan's list if the MAC is in it, MAC only otherwise; re-adding replaces the entry, as the other `/add` forms do. The scan job's stop-at-MAC mode is gone. Flashed on the ESP8266; F13 still to run. Not yet run on the ESP32/C3, which share the pause and the new `/add`: the owner chose to keep both on all boards (2026-10-20), checked by B12 and B13 in section B. Serial now logs the command name in `[msg]` lines, `[scan]` lines for pause/finish/resume, and free heap at "Setup done".
+
+## Last stage: device registry and /scan on the ESP8266 (done, committed as `ad38fac`)
+
+Started 2026-10-15, finished 2026-10-20: flashed over USB, section F of `TESTS.md` passed from Telegram, docs updated. Record: section 6d of the plan, extended.
 
 **Agreed with the owner.** Bring the ESP32's device registry to the ESP8266: `/add`, `/devices`, `/remove`, `/select`, `/bind <name> <1-4>`, `/unbind`, `/wol` and `/ping` on the selected device, device names in `/pwstat`, `/help` topics. Also `/scan` and `/add` by IP, MAC or scan row. Retire `MAC_ADDR` and `PC_IP` from `secrets.h` (the owner will `/add` and `/select` his PC once). Same limit of 10 devices. **The owner asked for native tests and a check on the ESP itself (over serial) before he tests from Telegram.**
 
@@ -44,14 +71,14 @@ Started 2026-10-15, finished 2026-10-20: flashed over USB, section F of `TESTS.m
 - Native tests: 68 passing. All three environments compile. ESP8266 RAM 46.5% (was 42.4%), flash 50.9% (was 46.0%).
 - Docs: README, `CLAUDE.md`, `architecture.md`, `platform-notes.md` (ESP8266 ARP and LittleFS), plan section 6d, `TESTS.md` section F.
 
-Seen on every ESP8266 boot, before and after this stage's changes: "Unable to connect to Telegram server", then "Telegram connected" about 1.7 s later. Harmless so far; not investigated.
+The "Unable to connect to Telegram server" line at every ESP8266 boot is explained: the clock is not set yet on the first attempt (platform-notes.md).
 
 Section B of `TESTS.md` (ESP32 spot check) is still open and now also covers this stage's shared changes (the ESP32 and C3 run the same `commands.cpp`); run it before merging into `main`.
 
 ## Open items, most useful first
 
-1. **ESP8266: done.** Section A (channels) passed on 2026-10-15, section F (device registry, scan) on 2026-10-20. Only the optional button-wiring checks (A16 to A19) are open, for if a relay is ever wired to a power button. Commit this stage when the owner says.
-2. **Spot-check the ESP32** after the channel code was shared - section B.
+1. **ESP8266: nearly done.** Section A (channels) passed on 2026-10-15, section F (device registry, scan, the scan fix) on 2026-10-20, except F13 (the new `/add` by MAC). Only the optional button-wiring checks (A16 to A19) are otherwise open, for if a relay is ever wired to a power button.
+2. **Spot-check the ESP32** after the shared changes - section B, including B12 and B13.
 3. **Exercise the C3's relay and sense pins** - section C. Never done. Do not connect an LED from GPIO2 to ground.
 4. **Merge the feature branch into `main`** once B passes. The owner says when.
 5. **Real hardware** - section D.

@@ -21,15 +21,12 @@ namespace {
 struct ScanJob {
   core::PacedSweep sweep;
   IPAddress base;       // the ESP's own address; only the last octet varies
-  String stopAtMac;     // upper case, or "" for a full scan
   ScanDone onDone;
   std::vector<ScanEntry> found;
-  bool matched = false;
-  ScanEntry match;
 
-  ScanJob(int startOctet, int endOctet, const IPAddress &self, const String &mac, ScanDone done)
+  ScanJob(int startOctet, int endOctet, const IPAddress &self, ScanDone done)
       : sweep(startOctet, endOctet, self[3], ARP_REQUEST_GAP_MS, ARP_REPLY_WAIT_MS),
-        base(self), stopAtMac(mac), onDone(done) {}
+        base(self), onDone(done) {}
 
   IPAddress address(int octet) const { return IPAddress(base[0], base[1], base[2], octet); }
 };
@@ -39,11 +36,9 @@ std::vector<ScanEntry> lastResults;
 
 }  // namespace
 
-bool startScan(int startOctet, int endOctet, const String &stopAtMac, ScanDone onDone) {
+bool startScan(int startOctet, int endOctet, ScanDone onDone) {
   if (job) return false;
-  String mac = stopAtMac;
-  mac.toUpperCase();
-  job.reset(new ScanJob(startOctet, endOctet, WiFi.localIP(), mac, onDone));
+  job.reset(new ScanJob(startOctet, endOctet, WiFi.localIP(), onDone));
   return true;
 }
 
@@ -69,15 +64,6 @@ void handleScan() {
     if (!arpLookup(entry.ip, entry.mac)) continue;
     job->sweep.answered(waitingOctet);
     job->found.push_back(entry);
-
-    String upperMac = entry.mac;
-    upperMac.toUpperCase();
-    if (job->stopAtMac != "" && upperMac == job->stopAtMac) {
-      job->matched = true;
-      job->match = entry;
-      job->sweep.stop();
-      break;
-    }
   }
 
   if (!job->sweep.finished()) return;
@@ -86,8 +72,8 @@ void handleScan() {
   std::unique_ptr<ScanJob> done = std::move(job);
   std::sort(done->found.begin(), done->found.end(),
             [](const ScanEntry &a, const ScanEntry &b) { return a.ip[3] < b.ip[3]; });
-  if (done->stopAtMac == "") lastResults = done->found;
-  if (done->onDone) done->onDone(done->found, done->matched ? &done->match : nullptr);
+  lastResults = done->found;
+  if (done->onDone) done->onDone(done->found);
 }
 
 const std::vector<ScanEntry> &lastScan() {
