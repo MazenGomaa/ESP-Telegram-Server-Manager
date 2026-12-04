@@ -5,7 +5,7 @@ Updated 2026-12-04 as a handoff. Start here in a new session, then read `CLAUDE.
 **The test checklists are in [TESTS.md](TESTS.md).** That is the next thing to do.
 
 **2026-12-04: history rewritten, commit IDs changed.** The live bot token was in `docs/superpowers/plans/2026-07-04-esp32-port.md` on every branch and in history. It was replaced with `REDACTED_BOT_TOKEN` in all history (`git filter-repo` on a mirror clone), and the owner's Gmail address on commits was replaced with his GitHub noreply address (GitHub's email-privacy block refused the push otherwise). Force-pushed: all three branches and the `esp32-complete` tag. **Every commit ID changed;** the IDs in these docs are the new ones (old to new: `f4a0703` → `1a0911c`, `cc1668a` → `17edd58`, `556991a` → `95f96c1`, `ad38fac` → `b3d68b7`, `5d3f124` → `c3c129c`, `38e281d` → `0ec5dab`). The boards still carry the same code, only the IDs changed. Any other clone of the repo must be re-cloned, not pulled. This repo's local git identity is now the noreply address.
-Still open: **revoke the token in @BotFather** (`/revoke`), put the new one in `src/secrets.h` and reflash every board; until then the rewrite only hides the token, it does not invalidate copies already made. The backup folder `..\ESP-Remote-Server-Manager.backup-2026-12-04` (made before the rewrite) still contains the old history with the token; delete it once this state is confirmed.
+The token was **not revoked**, by the owner's choice: the repo has been private from the start, so the history rewrite is enough, and it stays safe if the repo is made public later. The token lives only in the git-ignored `src/secrets.h`. The pre-rewrite backup folder and the mirror clone were deleted once the new state was checked.
 The project folder also moved on 2026-12-04, from `Desktop\ESP-Remote-Server-Manager` to `Desktop\Projects\ESP-Remote-Server-Manager`. The `.vscode` paths were updated and `.pio` was rebuilt clean; tests and all three builds pass there.
 
 **Review fixes (2026-10-20, committed 2026-12-04, not flashed anywhere yet).** Native tests: 77 passing; all three environments compile (ESP8266 RAM 46.8%, flash 51.0%).
@@ -19,11 +19,10 @@ The project folder also moved on 2026-12-04, from `Desktop\ESP-Remote-Server-Man
 
 **Next, in order:**
 
-1. Owner: revoke the bot token in @BotFather, then put the new one in `src/secrets.h` (see above).
-2. Flash the review fixes on the ESP8266 and run section G, together with F13 (the new `/add <name> <mac>`, committed as `c3c129c`).
-3. Section B on the ESP32 (COM12), including B12 and B13, when the owner connects it.
-4. Merge into `main` once B passes.
-5. The open review items, starting with the owner's two decisions.
+1. Flash the review fixes on the ESP8266 and run section G, together with F13 (the new `/add <name> <mac>`, committed as `c3c129c`).
+2. Section B on the ESP32 (COM12), including B12 and B13, when the owner connects it.
+3. Merge into `main` once B passes.
+4. The open review items, starting with the owner's two decisions.
 
 **What the ESP32 has not run yet.** It still carries `17edd58`. Since then, shared code changed in three ways: restructured to serve the ESP8266 but meant to behave the same (`95f96c1`, `b3d68b7`: channel count as a parameter, one `commands.cpp`); new behaviour on all boards (`c3c129c`: no polling and ignored commands during a scan, `/add` by MAC without a sweep, new serial log lines); and `17edd58` itself (Telegram reconnect limits, fast polling), flashed but never re-tested by the owner. ESP8266-only changes (LittleFS registry, EEPROM relay state, smaller TLS buffers, the ESP8266 branch of `arp.cpp`) don't reach the ESP32. The owner chose on 2026-10-20 to keep the new behaviour shared rather than ESP8266-only. `esp32-complete` (`1a0911c`) is the fallback build.
 
@@ -107,7 +106,6 @@ Section B of `TESTS.md` (ESP32 spot check) is still open and now also covers thi
 
 ### Housekeeping
 
-- An empty file named `claude --resume 082edcaa-4aac-41ca-8f5b-5c0fe282a9da` sits in the project root, untracked. It looks like a mistyped shell command. Safe to delete; left for the owner.
 - `origin/feature/telegram-features` is an old branch already merged into `main`. Can be deleted.
 - `feature/platformio-multichannel` is ahead of `main` until the ESP8266 work is tested and merged.
 - The checkboxes in the older plan files under `docs/superpowers/plans/` were never ticked. They are historical.
