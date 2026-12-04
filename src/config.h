@@ -102,6 +102,13 @@ const unsigned long BOT_FAST_WINDOW_MS = 30000;
 // ends, once the answer to the scan's result has been read.
 const unsigned long BOT_PAUSED_MTBS = 3600000;
 const unsigned long POLL_RESUME_DELAY_MS = 2000;
+// A message that arrives more than this long after it was sent is not run;
+// the owner gets a reply saying so (see core/msgage.h).
+const long MAX_MESSAGE_AGE_S = 60;
+// The boot-time backlog drain stops after 5 s with no message, and in any case
+// after BOOT_DRAIN_MAX_MS, so a steady stream of messages can't hold setup().
+const unsigned long BOOT_DRAIN_QUIET_MS = 5000;
+const unsigned long BOOT_DRAIN_MAX_MS = 30000;
 const unsigned long RESET_TIME = 36000000;  // periodic self-restart interval
 const unsigned long WDT_BOOT_TIMEOUT_S = 60;    // watchdog timeout while setup() runs (ESP32/C3)
 // The run-time watchdog must be longer than the longest single blocking call
@@ -122,8 +129,8 @@ const unsigned long OTA_WINDOW_MS = 5UL * 60UL * 1000UL;  // how long /ota keeps
 const uint16_t STUN_LOCAL_PORT = 41234;            // local UDP port for the /extip STUN query
 const unsigned long STUN_REPLY_TIMEOUT_MS = 2000;  // wait per STUN server before trying the next
 
-const int MAX_DEVICES = 10;             // max devices storable in the NVS device registry
-// ARP scanning (/scan, /add by MAC). Requests are sent one at a time at a
+const int MAX_DEVICES = 10;             // max devices storable in the device registry
+// ARP scanning (/scan, /add by IP). Requests are sent one at a time at a
 // steady pace: sent in bursts, most of them never get an answer (measured on
 // the owner's network, see docs/platform-notes.md).
 const unsigned long ARP_REQUEST_GAP_MS = 150;  // time between two ARP requests

@@ -1,13 +1,12 @@
 #include "core/pollpause.h"
 
-namespace core {
+#include "core/msgage.h"
 
-// Anything earlier means NTP hasn't set the clock yet (2020-09-13).
-static const long MIN_VALID_TIME = 1600000000;
+namespace core {
 
 void PollPause::begin(long now) {
   active_ = true;
-  known_ = now >= MIN_VALID_TIME;
+  known_ = clockIsSet(now);
   start_ = now;
   end_ = now;
 }

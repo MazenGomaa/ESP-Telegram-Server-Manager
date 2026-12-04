@@ -11,7 +11,7 @@ Written 2026-10-11. Every test here is open: none has been run on the build it n
 
 ## A. ESP8266: the new channel build
 
-**A1 to A15 passed on 2026-10-15** (owner, on his board, build `556991a`).
+**A1 to A15 passed on 2026-10-15** (owner, on his board, build `95f96c1`).
 
 Relays on GPIO5, 4, 13, 12 = channels 1 to 4. All four are set as supply relays, active LOW, no sense lines (`config.h`, `ESP8266` block).
 
@@ -113,6 +113,18 @@ Everything so far is LEDs and jumpers, apart from the owner's ESP8266 relay modu
 - [ ] D4. Relay polarity suits the real modules (`RELAY_ACTIVE`).
 - [ ] D5. `SUPPLY_NC` on a real relay: load on the normally-closed contact, `/pwstat` and `/on`/`/off` read the right way round. Only ever unit-tested.
 - [ ] D6. C3: the relay module's input holds GPIO2 HIGH at reset, so the board boots with it attached.
+
+## G. Fixes from the 2026-10-20 code review (any board, ESP8266 first)
+
+Not yet flashed anywhere. They change every board's Telegram code, so section B on the ESP32 should run on a build that includes them.
+
+- [ ] G1. Normal use after flashing: boot message arrives, a few commands answered, `/scan` list arrives. This checks that the patched library reads replies as before.
+- [ ] G2. Late commands: unplug the router's WAN cable (or the router) for about 2 minutes, send `/tog 1` and `/alive`, then reconnect. Both answer "Not run: ... was sent N min ago" and relay 1 does not move. Serial shows `refused: too old`.
+- [ ] G3. A command sent normally right after G2 runs as usual.
+- [ ] G4. `/restart`: the bot restarts once, says "Bot is alive!" once, and doesn't restart again.
+- [ ] G5. Optional: if the board is powered while Telegram is unreachable, then the link returns, nothing queued before the boot is run (each one gets a "Not run" reply).
+- [ ] G6. ESP32/C3: the boot pin snapshot was reordered (level before output driver). After a power-on, `/version` shows `r` for every relay; after `/restart` with a supply channel on, that channel shows `E` and stays on. LEDs on relay pins don't flicker at power-on.
+- [ ] G7. ESP32/C3: `/ping` to a device that is up and to one that is down still answers "connected" / "not connected".
 
 ## E. Things to watch rather than run
 

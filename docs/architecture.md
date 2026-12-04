@@ -8,6 +8,7 @@ Arduino-framework firmware for ESP32, ESP32-C3 and ESP8266. A Telegram bot lets 
 |---|---|
 | `src/` | Firmware. Arduino-dependent code, flat, one responsibility per file. |
 | `lib/core/` | Board-independent logic in plain C++ (`std::string`, no Arduino headers). Compiled into the firmware and into the native tests. |
+| `lib/AsyncTelegram2/` | Third-party Telegram library (2.3.4, MIT), vendored because of a local fix marked `PATCHED`. See [platform-notes.md](platform-notes.md). |
 | `test/` | Native unit tests (Unity) for `lib/core/`. |
 | `legacy/WoL/` | The original Arduino IDE sketch, frozen. Not built by PlatformIO. Do not change it. |
 | `docs/superpowers/` | Dated design specs and plans. Historical, except the newest plan, which is the agreed roadmap. |
@@ -31,20 +32,18 @@ Every `.cpp` carries its own complete includes.
 | `main.cpp` | Board include block; `setup()`/`loop()` as orchestration only. No command or feature logic. `loop()` prints one timing line per handled message to Serial. |
 | `secrets.h` / `secrets.h.example` | Wi-Fi credentials, bot token and user ID. `src/secrets.h` is gitignored. |
 | `config.h` | Per-board pin assignments and shared timing constants. |
-| `globals.h` | `extern` for `WOL`, the one object shared across files without a single obvious owner. |
-| `lib/core/core/*` | `channels` (power-channel behaviour), `sweep` (scan pacing), `stun` (external IP packets), `text` (validation, escaping, word splitting, scan-range parsing), `kvtext` (the ESP8266 registry's file format: escaped `key=value` lines), `pollpause` (which commands fall inside a scan's polling pause), `uptime`. Each has a test under `test/`. |
+| `lib/core/src/core/*` | `channels` (power-channel behaviour), `sweep` (scan pacing), `stun` (external IP packets), `text` (validation, escaping, word splitting, scan-range parsing), `kvtext` (the ESP8266 registry's file format: escaped `key=value` lines), `pollpause` (which commands fall inside a scan's polling pause), `msgage` (whether a message is too old to run, and its age in words), `uptime`. Each has a test under `test/`. |
 | `watchdog.h` | `initWatchdog()`/`feedWatchdog()`, header-only, board-conditional, and version-branched for arduino-esp32 core 2.x vs 3.x. |
 | `telegram_bot.*` | Owns `bot`, `secured_client` and the ESP8266-only `cert`. `setupTelegramBot()` does TLS setup, bot init and the boot-time backlog flush. |
 | `ota.*` | `setupOTA()`/`handleOTA()`/`triggerOTA()`. The OTA window state is private to this file. |
-| `send_wol.*` | `sendWOL(const char* mac)`. Takes the MAC as a parameter. |
+| `send_wol.*` | Owns the WakeOnLan object. `setupWol()` works out the broadcast address once Wi-Fi is up; `sendWOL(const char* mac)` sends the packet. |
 | `pc_ping.*` | `pingPc(IPAddress)`. ESP8266 uses `ESPping`; ESP32/C3 use ESP-IDF's `ping_sock` directly. Named `pc_ping` because a `ping.h` in `src/` shadows the ESP8266 SDK's own `<ping.h>`. |
 | `external_ip.*` | `getExternalIP()`. One STUN exchange over UDP (Google, then Cloudflare as fallback); packet build/parse is `core/stun`. No TLS on purpose: no certificate to expire, little memory. Replaced plain HTTP to ipify, which ISPs can hijack (see platform notes). |
-| `uptime.*` | Thin wrapper over `core::formatUptime()`. |
 | `devices.*` | All boards. Device registry over `Preferences`. Slot-indexed keys (`dev0_name`, `dev0_ip`, …) because **NVS keys are capped at 15 characters**. |
 | `file_prefs.*` | ESP8266 only. `FilePrefs`, typedef'd to `Preferences`: the subset `devices.cpp` uses. One LittleFS file per namespace, `/<ns>.kv`, read at `begin()`, written once at `end()` if changed, via a `.tmp` file renamed over the old one. |
 | `arp.*` | All boards. MAC↔IP via lwIP `etharp_request`/`etharp_find_addr`. See [platform-notes.md](platform-notes.md) for the locking rule and the ESP8266 interface lookup. |
-| `scan.*` | All boards. Background ARP sweep. `startScan()` only sets a job up; `handleScan()`, called on every pass of `loop()`, sends one request at a time and collects answers, then calls the job's completion callback. Pacing is `core::PacedSweep` (`lib/core/core/sweep`). A scan keeps its result (RAM only) for `/add <name> #<row>` and `/add <name> <mac>`, which looks the MAC up there and never scans. Only one job runs at a time. Do not send requests in bursts; see platform notes. |
-| `channels_hw.*` | All boards. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore`: on ESP32/C3 one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`; on ESP8266 the `EEPROM` flash sector, a marker byte then one byte per channel. Pad hold and the boot pin snapshot are ESP32/C3 only. All behaviour is in `lib/core/core/channels`. |
+| `scan.*` | All boards. Background ARP sweep. `startScan()` only sets a job up; `handleScan()`, called on every pass of `loop()`, sends one request at a time and collects answers, then calls the job's completion callback. Pacing is `core::PacedSweep` (`lib/core/src/core/sweep`). A scan keeps its result (RAM only) for `/add <name> #<row>` and `/add <name> <mac>`, which looks the MAC up there and never scans. Only one job runs at a time. Do not send requests in bursts; see platform notes. |
+| `channels_hw.*` | All boards. The only code that touches relay and sense pins. Builds the `core::ChannelConfig` table from the `config.h` arrays and implements `core::IChannelIo` (pins, waits, clock) and `core::IChannelStore`: on ESP32/C3 one byte per supply channel, keys `en1`–`en5` in NVS namespace `channels`; on ESP8266 the `EEPROM` flash sector, a marker byte then one byte per channel. Pad hold and the boot pin snapshot are ESP32/C3 only. All behaviour is in `lib/core/src/core/channels`. |
 | `commands.*` | `handleNewMessage()`: the command dispatch chain, the `/start` greeting and `helpText()` for `/help`. Also the callbacks that report a finished background scan. |
 
 ## Power channels

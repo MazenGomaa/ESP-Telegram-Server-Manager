@@ -249,6 +249,16 @@ Checked over serial first, then tested by the owner from Telegram on
 - ESP8266 TLS buffers reduced to 2 KB / 1 KB (max fragment length), which
   took free heap from about 8 KB to 22 KB.
 
+**Decided 2026-10-20 after a code review, all boards:**
+
+- AsyncTelegram2 2.3.4 is vendored in `lib/AsyncTelegram2/` with a fix to
+  its reply reader, which could loop for ever (see platform-notes.md).
+- A message older than 60 s on arrival is not run; the owner gets a reply
+  saying so, with its age (owner's choice of limit and reply). This applies
+  to every command, not only power commands.
+- The boot drain stops after 30 s in all; `/restart` confirms its own
+  message before restarting.
+
 ## 7. Deferred (not in this round)
 
 - Power-change notifications when a sense line changes.

@@ -188,13 +188,6 @@ static int findSlot(const String &name) {
   return -1;
 }
 
-bool deviceExists(const String &name) {
-  prefs.begin("devices", true);
-  bool exists = findSlot(name) >= 0;
-  prefs.end();
-  return exists;
-}
-
 String getDeviceNameByMac(const String &mac) {
   prefs.begin("devices", true);
   int count = prefs.getInt("count", 0);

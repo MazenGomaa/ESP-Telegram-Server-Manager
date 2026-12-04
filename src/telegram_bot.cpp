@@ -12,7 +12,7 @@
 #if defined(ESP8266)
 X509List cert(telegram_cert);
 #endif
-WiFiClientSecure secured_client;
+static WiFiClientSecure secured_client;
 AsyncTelegram2 bot(secured_client);
 
 void setupTelegramBot() {
@@ -48,10 +48,12 @@ void setupTelegramBot() {
   // executed on startup - only messages sent after this point are handled.
   // AsyncTelegram2 polls asynchronously, so keep draining until 5 full
   // seconds pass with no message received (not just the first empty poll).
+  // Anyone can message the bot, so the drain also has an overall limit.
   bot.setUpdateTime(200);
   TBMessage flushMsg;
-  unsigned long lastFlushMessageTime = millis();
-  while (millis() - lastFlushMessageTime < 5000) {
+  unsigned long flushStart = millis();
+  unsigned long lastFlushMessageTime = flushStart;
+  while (millis() - lastFlushMessageTime < BOOT_DRAIN_QUIET_MS && millis() - flushStart < BOOT_DRAIN_MAX_MS) {
     if (bot.getNewMessage(flushMsg)) {
       lastFlushMessageTime = millis();
     }

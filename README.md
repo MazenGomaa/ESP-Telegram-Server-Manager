@@ -274,6 +274,7 @@ Up to 10 named devices, saved in flash so they survive restarts.
 ## Behaviour you can rely on
 
 - **Commands sent while the bot was offline are thrown away**, not run when it comes back. A stale `/off` can't fire after a restart.
+- **A command that reaches the bot more than 60 seconds after you sent it is not run**, for example after an internet outage. The bot replies "Not run: ... was sent 7 min ago" instead; send it again if you still want it.
 - **A button relay is never left pressed.** Every press ends released, and none is energised at boot.
 - **Supply relays survive restarts.** The ESP restarts itself every 10 hours, and after a fault. Relay pins are latched through that, and through `/restart`, so a supply stays as it was. On ESP8266 the state is restored but the relay drops for about a second first; see [ESP8266](#esp8266).
 - **A power cut to the ESP, or its reset button, does release the relays** until it has booted and restored them. A supply that must never lose power should go through the relay's normally-closed contact, with `SUPPLY_NC` set for that channel.

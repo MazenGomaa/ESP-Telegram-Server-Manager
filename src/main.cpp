@@ -8,28 +8,22 @@
   #error "Unsupported board: this sketch supports ESP8266, ESP32 and ESP32-C3"
 #endif
 
-#include <WiFiUdp.h>
-#include <WakeOnLan.h>
-
 #include "secrets.h"
 #include "config.h"
-#include "globals.h"
 #include "watchdog.h"
 #include "telegram_bot.h"
 #include "ota.h"
+#include "send_wol.h"
 #include "commands.h"
 #include "channels_hw.h"
 #include "arp.h"
 #include "scan.h"
+#include "core/msgage.h"
 #include "core/pollpause.h"
 
-unsigned long previousReset;
-unsigned long lastWifiCheck = 0;
-bool fastPolling = false;
-unsigned long lastMessageAt = 0;
-
-WiFiUDP UDP;
-WakeOnLan WOL(UDP);
+static unsigned long lastWifiCheck = 0;
+static bool fastPolling = false;
+static unsigned long lastMessageAt = 0;
 
 void setup() {
   // First thing at boot: put every relay pin at its correct level, restoring
@@ -96,7 +90,7 @@ void setup() {
 #endif
   );
 
-  WOL.calculateBroadcastAddress(WiFi.localIP(), WiFi.subnetMask());
+  setupWol(WiFi.localIP(), WiFi.subnetMask());
 
   feedWatchdog();
   setupOTA();
@@ -117,9 +111,9 @@ void setup() {
 // lasts POLL_RESUME_DELAY_MS past the end of the scan, so the answer to the
 // list is read before polling resumes; otherwise the library would see a
 // long silence and reconnect. Commands sent during the pause are discarded.
-core::PollPause pollPause;
-unsigned long scanLastSeenAt = 0;
-unsigned long pauseStartedAt = 0;
+static core::PollPause pollPause;
+static unsigned long scanLastSeenAt = 0;
+static unsigned long pauseStartedAt = 0;
 
 static void updatePollPause() {
   if (scanRunning()) {
@@ -158,10 +152,17 @@ void loop() {
     // it reached us (Telegram's timestamp vs. our NTP clock) and how long
     // the handler ran.
     unsigned long handleStart = millis();
-    long age = (long)time(nullptr) - (long)msg.date;
-    handleNewMessage(msg);
-    Serial.printf("[msg] t=%lus %.12s age=%lds handled in %lums rssi=%d\n", handleStart / 1000, msg.text.c_str(), age,
-                  millis() - handleStart, WiFi.RSSI());
+    long now = (long)time(nullptr);
+    long age = now - (long)msg.date;
+    // A command queued during an outage is not run late (see core/msgage.h).
+    if (core::isStale(now, (long)msg.date, MAX_MESSAGE_AGE_S)) {
+      refuseStaleMessage(msg, age);
+      Serial.printf("[msg] t=%lus %.12s age=%lds refused: too old\n", handleStart / 1000, msg.text.c_str(), age);
+    } else {
+      handleNewMessage(msg);
+      Serial.printf("[msg] t=%lus %.12s age=%lds handled in %lums rssi=%d\n", handleStart / 1000, msg.text.c_str(), age,
+                    millis() - handleStart, WiFi.RSSI());
+    }
 
     // The library fetches one message per poll. While the owner is actively
     // sending commands, poll quickly so a run of them doesn't queue up.
@@ -184,7 +185,8 @@ void loop() {
     }
   }
 
-  if (millis() - previousReset > RESET_TIME) {
+  // Periodic restart, counted from boot.
+  if (millis() > RESET_TIME) {
     ESP.restart();
   }
 

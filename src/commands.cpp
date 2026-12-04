@@ -7,14 +7,15 @@
 #include <string>
 #include <vector>
 
+#include "core/msgage.h"
 #include "core/text.h"
+#include "core/uptime.h"
 
 #include "commands.h"
 #include "telegram_bot.h"
 #include "send_wol.h"
 #include "pc_ping.h"
 #include "external_ip.h"
-#include "uptime.h"
 #include "ota.h"
 #include "watchdog.h"
 #include "secrets.h"
@@ -471,6 +472,14 @@ static void addCommand(TBMessage &msg, const std::vector<std::string> &args) {
   }
 }
 
+void refuseStaleMessage(TBMessage &msg, long ageS) {
+  if (msg.sender.id != MY_ID) return;
+  String text = msg.text;
+  if (text.length() > 40) text = text.substring(0, 40) + "...";
+  bot.sendMessage(msg, "Not run: " + htmlEscape(text) + " was sent " + toString(core::formatAge(ageS)) +
+                           " ago. Send it again if you still want it.");
+}
+
 void handleNewMessage(TBMessage &msg) {
 
   Serial.print("handleNewMessage from ");
@@ -514,7 +523,7 @@ void handleNewMessage(TBMessage &msg) {
     bot.sendMessage(msg, getExternalIP());
   }
   else if (text == "/uptime") {
-    bot.sendMessage(msg, formatUptime());
+    bot.sendMessage(msg, toString(core::formatUptime(millis())));
   }
   else if (text == "/version") {
     String version = "Firmware built " __DATE__ " " __TIME__ " for " BOARD_NAME ".";
@@ -539,10 +548,15 @@ void handleNewMessage(TBMessage &msg) {
   }
   else if (text == "/restart") {
     bot.sendMessage(msg, "Restarting...");
-    // Give the reply time to go out. Messages still queued when the bot
-    // comes back are discarded at boot, so this can't loop.
+    // Give the reply time to go out, and keep polling meanwhile: Telegram
+    // only forgets /restart once a later poll confirms it. Otherwise it is
+    // delivered again after the restart and, if the boot drain misses it,
+    // restarts the bot again. Anything else arriving now is dropped.
+    bot.setUpdateTime(200);
+    TBMessage ignored;
     unsigned long sentAt = millis();
     while (millis() - sentAt < 2000) {
+      bot.getNewMessage(ignored);
       feedWatchdog();
       delay(20);
     }
@@ -561,7 +575,7 @@ void handleNewMessage(TBMessage &msg) {
     if (args.size() != 2) {
       bot.sendMessage(msg, "Usage: /remove &lt;name&gt;");
     } else if (removeDevice(args[1].c_str())) {
-      // Channel settings and relay state belong to the channel, so removing
+      // Relay state belongs to the channel, so removing
       // a device never moves a relay.
       bot.sendMessage(msg, "Removed device: " + String(args[1].c_str()));
     } else {

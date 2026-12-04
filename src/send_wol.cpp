@@ -4,11 +4,18 @@
   #include <WiFi.h>
 #endif
 
+#include <WiFiUdp.h>
 #include <WakeOnLan.h>
 
 #include "send_wol.h"
-#include "globals.h"
 #include "config.h"
+
+static WiFiUDP UDP;
+static WakeOnLan WOL(UDP);
+
+void setupWol(IPAddress localIp, IPAddress subnetMask) {
+  WOL.calculateBroadcastAddress(localIp, subnetMask);
+}
 
 void sendWOL(const char* mac) {
   digitalWrite(ledPin, LOW);

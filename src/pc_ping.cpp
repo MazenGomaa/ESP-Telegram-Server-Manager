@@ -45,8 +45,12 @@ const String pingPc(IPAddress targetIp) {
       .on_ping_end = onPingEnd
     };
 
-    esp_ping_handle_t ping;
-    esp_ping_new_session(&config, &cbs, &ping);
+    // Starting a session fails when memory or sockets run out, and the
+    // handle is then unusable: esp_ping_start() on it would crash.
+    esp_ping_handle_t ping = nullptr;
+    if (esp_ping_new_session(&config, &cbs, &ping) != ESP_OK || ping == nullptr) {
+      return "Ping could not start (out of memory or sockets). Try again later.";
+    }
     esp_ping_start(ping);
 
     unsigned long pingStart = millis();

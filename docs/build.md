@@ -14,7 +14,7 @@ To run a single test, filter by name: `pio test -e native -f test_core`.
 
 ## Things to know
 
-- **Libraries are fetched automatically** from `lib_deps`: `AsyncTelegram2`, `WakeOnLan`, and `ESPping` (ESP8266 only). `ArduinoOTA`, `Preferences` and the ESP-IDF/lwIP headers come with the platform packages.
+- **Libraries are fetched automatically** from `lib_deps`: `ArduinoJson`, `WakeOnLan`, and `ESPping` (ESP8266 only). `AsyncTelegram2` is not fetched: a patched copy of 2.3.4 lives in `lib/AsyncTelegram2/` (see [platform-notes.md](platform-notes.md)). `ArduinoOTA`, `Preferences` and the ESP-IDF/lwIP headers come with the platform packages.
 - **ESP32 environments are pinned to the pioarduino platform** (arduino-esp32 core 3.x), not the official `platformio/espressif32` (still core 2.x). The project was hardware-tested on core 3.x. Don't switch platforms casually.
 - **`board =` values are generic defaults** (`esp32-c3-devkitm-1`, `esp32dev`, `nodemcuv2`). Confirm the real dev board with whoever is flashing.
 - **The `esp32c3` environment sends Serial over the chip's native USB** (`ARDUINO_USB_CDC_ON_BOOT`), because the C3 Super Mini has no USB-UART chip and GPIO20/21 are channel pins.

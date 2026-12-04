@@ -52,12 +52,11 @@ static void test_splitWords() {
   TEST_ASSERT_EQUAL(0, (int)core::splitWords("").size());
   TEST_ASSERT_EQUAL(0, (int)core::splitWords("   \t ").size());
 
-  std::vector<std::string> w = core::splitWords("/chset  3 mode\tlatch ");
-  TEST_ASSERT_EQUAL(4, (int)w.size());
-  TEST_ASSERT_EQUAL_STRING("/chset", w[0].c_str());
-  TEST_ASSERT_EQUAL_STRING("3", w[1].c_str());
-  TEST_ASSERT_EQUAL_STRING("mode", w[2].c_str());
-  TEST_ASSERT_EQUAL_STRING("latch", w[3].c_str());
+  std::vector<std::string> w = core::splitWords("/bind  nas\t3 ");
+  TEST_ASSERT_EQUAL(3, (int)w.size());
+  TEST_ASSERT_EQUAL_STRING("/bind", w[0].c_str());
+  TEST_ASSERT_EQUAL_STRING("nas", w[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("3", w[2].c_str());
 
   w = core::splitWords("/wol");
   TEST_ASSERT_EQUAL(1, (int)w.size());

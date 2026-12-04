@@ -32,9 +32,6 @@ class PacedSweep {
   // Records that an address answered, so it is not returned again.
   void answered(int address);
 
-  // Ends the sweep early: no more requests, nothing left to wait for.
-  void stop();
-
   // True once every request has been sent and nothing is awaited.
   bool finished() const;
 

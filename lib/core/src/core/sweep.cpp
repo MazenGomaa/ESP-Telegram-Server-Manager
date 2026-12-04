@@ -43,11 +43,6 @@ void PacedSweep::answered(int address) {
   if (state_[i] == Waiting) state_[i] = Done;
 }
 
-void PacedSweep::stop() {
-  for (size_t i = 0; i < state_.size(); i++) state_[i] = Done;
-  next_ = state_.size();
-}
-
 bool PacedSweep::finished() const {
   if (next_ < state_.size()) {
     // Only the skipped address may remain unsent at the very end.

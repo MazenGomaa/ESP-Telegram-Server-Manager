@@ -29,7 +29,9 @@ The ESP8266 has no NVS, so `file_prefs.cpp` stores each `Preferences` namespace 
 
 ## The boot-time message backlog is discarded on purpose
 
-Messages sent while the bot was offline are drained and dropped in `setupTelegramBot()`. Otherwise a stale command (a power toggle, say) runs automatically on every boot. AsyncTelegram2 polls asynchronously, so the drain waits for 5 continuous seconds of silence rather than stopping at the first empty poll.
+Messages sent while the bot was offline are drained and dropped in `setupTelegramBot()`. Otherwise a stale command (a power toggle, say) runs automatically on every boot. AsyncTelegram2 polls asynchronously, so the drain waits for 5 continuous seconds of silence rather than stopping at the first empty poll. Anyone can message the bot, so the drain also stops after 30 s in all (`BOOT_DRAIN_MAX_MS`); before that limit, a message every few seconds would have held `setup()` for ever with the watchdog fed.
+
+The drain only works if Telegram is reachable at boot. Since 2026-10-20, `loop()` also refuses any message older than `MAX_MESSAGE_AGE_S` (60 s) by Telegram's timestamp and tells the owner, with the age (`core/msgage`). This covers commands queued during a WAN outage while the bot runs, a command resent because no reply came, and a backlog the drain missed. While the clock is unset (before NTP), nothing is refused. `/restart` keeps polling during its 2 s wait, so Telegram registers the command as delivered and doesn't send it again after the reboot.
 
 ## Wi-Fi auto-reconnect is not trusted
 
@@ -58,6 +60,18 @@ What the firmware does now:
 - `loop()` logs `[slow] Telegram poll blocked for ...ms` whenever a poll takes over 2 s.
 
 A failed reconnect now costs a pause of a few seconds and a retry, not a restart. Relay pins were already safe across a watchdog reset because of pad hold. If `WDT_RUN_TIMEOUT_S` is ever lowered, lower these two limits with it.
+
+## AsyncTelegram2 is vendored with a fix to its reply reader
+
+Found in code review on 2026-10-20; it has not been seen on a board. In AsyncTelegram2 2.3.4, `getUpdates()` reads the reply body with `for (t = millis(); (millis() - t > 1000) || pos < len;)`. The time test is inverted: once a body takes over a second to arrive, the loop never ends, even after the last byte. It also never checks `connected()`, so a link that drops mid-body spins it too. On ESP32/C3 that ends in a watchdog reset. On the ESP8266 the TLS client's `available()` yields, which probably keeps the watchdog fed, so the board would hang until it is power-cycled. That was not measured. The header loop above it can also spin while the socket stays open and no line completes.
+
+The library now lives in `lib/AsyncTelegram2/` (MIT, licence file kept) instead of `lib_deps`, and `ArduinoJson` is listed in `lib_deps` itself. The changes are marked `PATCHED` in `AsyncTelegram2.cpp`:
+
+- **Body:** the reader stops after 1 s with no new byte, or when the link closes.
+- **Headers:** an empty read (a timeout) ends the header loop.
+- **Incomplete reply:** the reader drops the connection and returns false, so the next poll reconnects cleanly instead of reading the rest of a half-read reply.
+
+To upgrade the library, take the new upstream copy and re-apply the patch, or check that upstream has fixed the loop.
 
 ## Plain HTTP can be hijacked by the ISP
 

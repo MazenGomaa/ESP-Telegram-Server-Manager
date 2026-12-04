@@ -180,6 +180,10 @@ void setupChannels() {
       relaySnapshot[i] = '-';
     } else {
       bool activeHigh = RELAY_ACTIVE[i] == ACTIVE_HIGH;
+      // Level first, then the output driver, as in driveRelay(): the output
+      // register is 0 after reset, so enabling the driver first would
+      // energise an active-low relay for an instant.
+      gpio_set_level((gpio_num_t)relayPin, activeHigh ? 0 : 1);
       pinMode(relayPin, OUTPUT);
       digitalWrite(relayPin, activeHigh ? LOW : HIGH);
       delayMicroseconds(100);

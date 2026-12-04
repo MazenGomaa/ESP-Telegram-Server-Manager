@@ -88,7 +88,6 @@ class Channels {
   // already reads off). Supply: same as setPower(ch, false).
   Result hardOff(int ch);
 
-  const ChannelConfig &config(int ch) const { return cfg_[ch - 1]; }
   bool isSupply(int ch) const { return cfg_[ch - 1].wiring == Wiring::Supply; }
   bool hasRelay(int ch) const { return cfg_[ch - 1].relay != Level::None; }
   bool hasSense(int ch) const { return cfg_[ch - 1].sense != Level::None; }

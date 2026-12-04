@@ -99,16 +99,6 @@ static void test_finishes_early_when_everything_answers() {
   TEST_ASSERT_TRUE(s.finished());
 }
 
-static void test_stop_ends_the_sweep() {
-  PacedSweep s(1, 254, -1, 150, 600);
-  s.nextRequest(0);
-  s.nextRequest(150);
-  s.stop();
-  TEST_ASSERT_TRUE(s.finished());
-  TEST_ASSERT_EQUAL(-1, s.nextRequest(10000));
-  TEST_ASSERT_EQUAL(0, (int)s.awaiting(10000).size());
-}
-
 static void test_answered_ignores_addresses_outside_the_range_or_not_requested() {
   PacedSweep s(10, 12, -1, 150, 600);
   s.answered(9);
@@ -165,7 +155,6 @@ int main(int, char **) {
   RUN_TEST(test_address_expires_after_its_wait);
   RUN_TEST(test_a_delayed_caller_still_gets_one_look_at_every_address);
   RUN_TEST(test_finishes_early_when_everything_answers);
-  RUN_TEST(test_stop_ends_the_sweep);
   RUN_TEST(test_answered_ignores_addresses_outside_the_range_or_not_requested);
   RUN_TEST(test_empty_range_is_finished_at_once);
   RUN_TEST(test_survives_clock_wraparound);
