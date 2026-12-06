@@ -2,6 +2,7 @@
 
 One dated line per finished task, newest first. Detail, where there is any, is in [history/](history/) or the linked doc.
 
+- 2026-12-06: Pre-rewrite backup bundle and the replacement list deleted (they held the old secrets); no unreachable objects left in `.git`.
 - 2026-12-06: Renamed to ESP Telegram Server Manager; new private GitHub repo `MazenGomaa/ESP-Telegram-Server-Manager`, both branches and the tag pushed.
 - 2026-12-06: `main` fast-forwarded to the feature branch; private values removed from all history, commit IDs changed; old GitHub repo deleted by the owner. [history](history/2026-12-06-history-rewrite.md)
 - 2026-12-06: Pushed `c317b7f`; deleted remote branch `feature/telegram-features` (fully merged into `main`).
