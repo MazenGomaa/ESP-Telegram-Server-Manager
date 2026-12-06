@@ -5,6 +5,7 @@ Updated: 2026-12-06
 Hardware testing of the review fixes, starting on the ESP8266; then the ESP32 spot check.
 
 ## Last done
+- 2026-12-06: MIT license added (`LICENSE`, README section). Committed locally, not pushed.
 - 2026-12-06: Renamed to ESP Telegram Server Manager (README, code comments); new private repo `MazenGomaa/ESP-Telegram-Server-Manager` created, both branches and the tag pushed. The local folder keeps its old name for now. Pre-rewrite backup deleted.
 - 2026-12-06: History rewritten locally: old Wi-Fi credentials, Telegram ID, MACs, network name and LAN IPs replaced with placeholders in every commit; full-history scan clean. All commit IDs changed; IDs in the docs updated. Not yet on GitHub.
 - 2026-12-06: `main` fast-forwarded to `feature/platformio-multichannel` (the two are level). Owner deleted the old GitHub repo.

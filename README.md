@@ -306,3 +306,7 @@ Up to 10 named devices, saved in flash so they survive restarts.
 | `docs/` | Architecture, platform notes and build details |
 
 Board-independent logic is unit-tested. Everything that touches hardware or the network is verified by hand on real boards.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled `lib/AsyncTelegram2/` keeps its own MIT license file.
