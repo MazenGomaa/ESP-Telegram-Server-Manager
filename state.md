@@ -2,22 +2,23 @@
 Updated: 2026-12-06
 
 ## Current focus
-Hardware testing of the committed review fixes, starting on the ESP8266; then the ESP32 spot check before merging into `main`.
+Hardware testing of the review fixes, starting on the ESP8266; then the ESP32 spot check. Repo is being moved to a new private GitHub repo after a history clean-up.
 
 ## Last done
-- 2026-12-06: Pushed `a75c5cc`; deleted the merged `feature/telegram-features` on GitHub. Branches now: `main` and `feature/platformio-multichannel`.
-- 2026-12-06: Conventions v1 and privacy rules adopted; STATUS.md split into this file, docs/boards.md, docs/decisions.md and docs/history/; private values replaced with placeholders in the current files.
-- 2026-12-04: Review fixes committed (not flashed anywhere yet); bot token scrubbed from all git history.
-- 2026-10-20: ESP8266 device registry and /scan; scan-loss fix; `/add` by MAC. Flashed on the ESP8266.
+- 2026-12-06: History rewritten locally: old Wi-Fi credentials, Telegram ID, MACs, network name and LAN IPs replaced with placeholders in every commit; full-history scan clean. All commit IDs changed; IDs in the docs updated. Not yet on GitHub.
+- 2026-12-06: `main` fast-forwarded to `feature/platformio-multichannel` (the two are level). Owner deleted the old GitHub repo.
+- 2026-12-06: Conventions v1 and privacy rules adopted; STATUS.md split into this file, docs/boards.md, docs/decisions.md and docs/history/.
+- 2026-12-04: Review fixes committed (not flashed anywhere yet); bot token scrubbed from history.
 
 ## Next
-1. Flash the review fixes on the ESP8266 and run TESTS.md section G, plus F13 (`/add <name> <mac>`). Waits on: owner.
-2. TESTS.md section B on the ESP32, including B12 and B13. Waits on: owner connecting the ESP32.
-3. Merge `feature/platformio-multichannel` into `main` once B passes (`main` is 6 commits behind). Waits on: owner's say.
+1. Create the new private GitHub repo ("ESP Telegram Server Manager"), set it as `origin`, push both branches and the tag. Waits on: owner's OK, then Claude.
+2. Flash the review fixes on the ESP8266 and run TESTS.md section G, plus F13 (`/add <name> <mac>`). Waits on: owner.
+3. TESTS.md section B on the ESP32, including B12 and B13. Waits on: owner connecting the ESP32.
 4. Open review items in docs/review-2026-10-20.md: two owner decisions first (LED polarity, `/scan` with one argument). Waits on: owner.
 5. TESTS.md section C (C3 relay and sense pins), D (real hardware), E (restarts, slow polls). Waits on: owner.
 6. Optional A16 to A19 (button wiring) on the ESP8266, only if a relay is wired to a power button. Waits on: owner.
-7. Before the repo goes public: revoke/rotate the bot token; rotate the old Wi-Fi password if that network is still used; rewrite history to drop the old Wi-Fi credentials, Telegram ID and MAC from the 2026-07 plan files (first added in `f366914`, `8df8705`, `7d8c6bb`); full-history privacy scan. Waits on: owner's OK, then Claude.
+7. Before the repo goes public: revoke the bot token in @BotFather (old copies outside GitHub may hold it), put the new one in `src/secrets.h`, reflash. Delete old clones or backups from before 2026-12-06. Waits on: owner.
+8. Once the work is merged for good, `feature/platformio-multichannel` can be deleted to leave only `main`. Waits on: owner.
 
 ## Where to look
 - CLAUDE.md: rules, conventions, privacy rules, doc map.

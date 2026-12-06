@@ -8,9 +8,9 @@ Only the ESP8266 carries a recent build, and none carries the review fixes commi
 
 | Board | USB adapter | Build on it | State |
 |---|---|---|---|
-| ESP32 | CH9102 | `17edd58` | Booted cleanly at -49 dBm. Not re-tested by the owner since that reflash. |
-| ESP32-C3 Super Mini | native USB | `17edd58` | Booted cleanly. Channel 2's supply relay is saved as ON from earlier testing. |
-| ESP8266 (ESP8266EX) with a 4-relay module | CP2102 | `c3c129c` (scan fix, `/add` by MAC), flashed 2026-10-20 | Boots at -22 dBm. Sections A and F of [TESTS.md](TESTS.md) passed. Free heap after boot 22.5 KB. |
+| ESP32 | CH9102 | `23e90d3` | Booted cleanly at -49 dBm. Not re-tested by the owner since that reflash. |
+| ESP32-C3 Super Mini | native USB | `23e90d3` | Booted cleanly. Channel 2's supply relay is saved as ON from earlier testing. |
+| ESP8266 (ESP8266EX) with a 4-relay module | CP2102 | `ad4ac84` (scan fix, `/add` by MAC), flashed 2026-10-20 | Boots at -22 dBm. Sections A and F of [TESTS.md](TESTS.md) passed. Free heap after boot 22.5 KB. |
 
 Serial port numbers vary per machine: `pio device list`.
 
@@ -18,7 +18,7 @@ All boards use the same bot token. **Power only one at a time**, or they compete
 
 **Network.** The boards join the Wi-Fi set in `src/secrets.h` (gitignored). An earlier network was too weak where the boards sit (-80 dBm and worse). `MAC_ADDR` and `PC_IP` are no longer used and can be deleted from an old `secrets.h`.
 
-`esp32-complete` (`1a0911c`) is the last build tested fully on the ESP32 and the fallback build.
+`esp32-complete` (`bcab156`) is the last build tested fully on the ESP32 and the fallback build.
 
 ## Test rig so far
 
@@ -26,11 +26,11 @@ A breadboard. On the ESP32: LEDs from the relay pins to ground (lit = relay idle
 
 ## What the ESP32 has not run yet
 
-It still carries `17edd58`. Since then, shared code changed in three ways:
+It still carries `23e90d3`. Since then, shared code changed in three ways:
 
-- Restructured to serve the ESP8266 but meant to behave the same (`95f96c1`, `b3d68b7`: channel count as a parameter, one `commands.cpp`).
-- New behaviour on all boards (`c3c129c`: no polling and ignored commands during a scan, `/add` by MAC without a sweep, new serial log lines; then the 2026-12-04 review fixes).
-- `17edd58` itself (Telegram reconnect limits, fast polling), flashed but never re-tested by the owner.
+- Restructured to serve the ESP8266 but meant to behave the same (`24dfc91`, `15e614b`: channel count as a parameter, one `commands.cpp`).
+- New behaviour on all boards (`ad4ac84`: no polling and ignored commands during a scan, `/add` by MAC without a sweep, new serial log lines; then the 2026-12-04 review fixes).
+- `23e90d3` itself (Telegram reconnect limits, fast polling), flashed but never re-tested by the owner.
 
 ESP8266-only changes (LittleFS registry, EEPROM relay state, smaller TLS buffers, the ESP8266 branch of `arp.cpp`) don't reach the ESP32. The owner chose on 2026-10-20 to keep the new behaviour shared rather than ESP8266-only. Section B of [TESTS.md](TESTS.md) checks it.
 

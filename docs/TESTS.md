@@ -11,7 +11,7 @@ Written 2026-10-11. Every test here is open: none has been run on the build it n
 
 ## A. ESP8266: the new channel build
 
-**A1 to A15 passed on 2026-10-15** (owner, on his board, build `95f96c1`).
+**A1 to A15 passed on 2026-10-15** (owner, on his board, build `24dfc91`).
 
 Relays on GPIO5, 4, 13, 12 = channels 1 to 4. All four are set as supply relays, active LOW, no sense lines (`config.h`, `ESP8266` block).
 
