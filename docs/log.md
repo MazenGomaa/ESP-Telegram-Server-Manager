@@ -1,0 +1,11 @@
+# Project log
+
+One dated line per finished task, newest first. Detail, where there is any, is in [history/](history/) or the linked doc.
+
+- 2026-12-06: Conventions v1 adopted (CLAUDE.md: visibility L, conventions, privacy rules). STATUS.md split into state.md, boards.md, decisions.md and history/. Real Wi-Fi credentials, Telegram ID, MAC, IPs and port numbers replaced with placeholders in current files (still in git history). .gitignore extended.
+- 2026-12-04: Review fixes committed; bot token scrubbed from all history, commit IDs changed; project folder moved. [history](history/2026-12-04-review-fixes-and-history-rewrite.md)
+- 2026-10-20: Scan lists fixed on the ESP8266; `/add` by MAC without a sweep (`c3c129c`). [history](history/2026-10-20-scan-fix-add-by-mac.md)
+- 2026-10-20: Device registry and `/scan` on the ESP8266 (`b3d68b7`). [history](history/2026-10-20-esp8266-registry.md)
+- 2026-10-11: ESP8266 moved to the shared power channels. [history](history/2026-10-11-esp8266-channels.md)
+- 2026-10-04: PlatformIO multichannel plan agreed. [plan](superpowers/plans/2026-10-04-platformio-multichannel.md)
+- 2026-07-04 to 07-06: ESP32 port, AsyncTelegram2, /extip, multi-file refactor, NVS registry, OTA. [plans](superpowers/plans/)

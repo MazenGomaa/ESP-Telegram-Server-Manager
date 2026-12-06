@@ -2,8 +2,10 @@
 
 Run it with PlatformIO's Python, which has pyserial:
 
-    %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe tools\\serial_log.py COM12 30 --reset
-    %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe tools\\serial_log.py COM13 600 --out c3.log
+    %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe tools\\serial_log.py COM3 30 --reset
+    %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe tools\\serial_log.py COM4 600 --out c3.log
+
+(COM3 and COM4 are examples; find the real port with `pio device list`.)
 
 --reset   pulse the reset line first, to capture a boot log. Works on boards
           with a USB-UART adapter (the ESP32). Do not use it on the ESP32-C3

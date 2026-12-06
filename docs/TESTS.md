@@ -1,6 +1,6 @@
 # Tests still to run
 
-Written 2026-10-11. Every test here is open: none has been run on the build it names. Tick items off as they pass; when a section is done, delete it and update [STATUS.md](STATUS.md).
+Written 2026-10-11. Every test here is open: none has been run on the build it names. Tick items off as they pass; when a section is done, delete it and update [state.md](../state.md) (and [boards.md](boards.md) if a board was flashed).
 
 **Before starting**
 

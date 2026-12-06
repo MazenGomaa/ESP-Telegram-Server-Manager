@@ -5,7 +5,7 @@
 ```
 pio test -e native              # unit tests for lib/core, on the PC, no board needed
 pio run -e esp32                # compile one environment (also: esp32c3, esp8266)
-pio run -e esp32 -t upload --upload-port COM12            # flash over USB
+pio run -e esp32 -t upload --upload-port <serial-port>    # flash over USB (COMx on Windows)
 pio run -e esp32 -t upload --upload-port <device-ip>     # OTA, after sending /ota to the bot
 pio device monitor              # serial monitor, 115200 baud
 ```
@@ -38,7 +38,7 @@ The bot can only be driven from the owner's Telegram account, but a lot can be v
 - **`tools/serial_log.py`** reads a port for a set time with timestamps, optionally resets the board first, and keeps going when the ESP32-C3's port disappears on a reset. Run it with PlatformIO's Python (`%USERPROFILE%\.platformio\penv\Scripts\python.exe`), in the background for long captures.
 - **Opening the port resets a board with a USB-UART adapter** (the ESP32) unless DTR and RTS are held low. Reading the port while `pio` uploads, or while another program has it, fails with "Access is denied".
 
-The owner's boards: the ESP32 appears as a CH9102 serial port (COM12 so far), the ESP32-C3 as an Espressif USB device (COM13 so far). Check with `pio device list`.
+The ESP32 dev board appears as a CH9102 serial port, the ESP32-C3 Super Mini as an Espressif USB device, the ESP8266 module as a CP2102 port. Port numbers vary per machine: check with `pio device list`.
 
 ## The owner's Windows machine
 

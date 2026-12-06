@@ -1,5 +1,21 @@
+# Secrets (committed copies: *.example)
 src/secrets.h
 legacy/WoL/secrets.h
+.env
+*.jks
+*.keystore
+*.pem
+
+# Build outputs, caches, IDE files
 .pio/
 .vscode/
-.claude/settings.local.json
+__pycache__/
+*.pyc
+build/
+
+# Serial captures (tools/serial_log.py --out)
+*.log
+
+# Claude and tool files
+.claude/
+graphify-out/

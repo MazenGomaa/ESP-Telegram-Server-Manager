@@ -10,7 +10,7 @@ Arduino-framework firmware for ESP32, ESP32-C3 and ESP8266. A Telegram bot lets 
 | `lib/core/` | Board-independent logic in plain C++ (`std::string`, no Arduino headers). Compiled into the firmware and into the native tests. |
 | `lib/AsyncTelegram2/` | Third-party Telegram library (2.3.4, MIT), vendored because of a local fix marked `PATCHED`. See [platform-notes.md](platform-notes.md). |
 | `test/` | Native unit tests (Unity) for `lib/core/`. |
-| `legacy/WoL/` | The original Arduino IDE sketch, frozen. Not built by PlatformIO. Do not change it. |
+| `legacy/WoL/` | The original Arduino IDE sketch, frozen. Not built by PlatformIO. Do not change it. It still has the weaknesses fixed in the new firmware (boot under an 8 s watchdog, blocking burst scan, plain-HTTP `/extip`). |
 | `docs/superpowers/` | Dated design specs and plans. Historical, except the newest plan, which is the agreed roadmap. |
 
 **Rule for new code:** anything that can be decided without touching hardware or the network (parsing, validation, formatting, state machines) goes in `lib/core/` with a test. `src/` holds only the thin layer that talks to pins, Wi-Fi, NVS and Telegram.
