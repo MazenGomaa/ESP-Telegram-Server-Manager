@@ -1,4 +1,4 @@
-# ESP Remote Server Manager
+# ESP Telegram Server Manager
 
 > **Note:** This project was built by [Claude](https://claude.com/claude-code) (Anthropic's Claude Code), working iteratively with the project owner across design, implementation, review, and fixes.
 

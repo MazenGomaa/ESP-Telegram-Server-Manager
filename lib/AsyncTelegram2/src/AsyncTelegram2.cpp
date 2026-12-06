@@ -252,7 +252,7 @@ bool AsyncTelegram2::getUpdates()
         while (telegramClient->connected())
         {
             String line = telegramClient->readStringUntil('\n');
-            // PATCHED (ESP Remote Server Manager): an empty string means the
+            // PATCHED (ESP Telegram Server Manager): an empty string means the
             // read timed out mid-headers; give up instead of looping while the
             // socket stays open.
             if (line.length() == 0)
@@ -273,7 +273,7 @@ bool AsyncTelegram2::getUpdates()
         }
 
         // If there are incoming bytes available from the server, read them and store:
-        // PATCHED (ESP Remote Server Manager): upstream 2.3.4 had
+        // PATCHED (ESP Telegram Server Manager): upstream 2.3.4 had
         // `(millis() - timeout > 1000) || pos < len`, which never ends once a
         // body takes over a second, and spins for ever if the link drops
         // mid-body. Stop after 1 s without a byte, or when the link closes.
