@@ -24,7 +24,7 @@ Do not start these without the owner asking.
 ## How the work is done
 
 - **Plan or discuss first** for anything that changes behaviour; the owner decides, then it is built. The agreed record is the current plan.
-- **The owner tests on the board; pushes happen when he says so.** Commits: see the conventions in `CLAUDE.md`.
+- **The owner tests on the board; pushes happen when he says so.** Commits: see the conventions in `CLAUDE.md` (a local file, not in the repo).
 - **Flashing is fine during a test session** once he has said a board is connected, but check what is wired to it before driving new pins.
 - **Questions about the chip or the network are settled by measurement**: a temporary, clearly marked block in `setup()`, read back over serial, then removed. See [build.md](build.md). `tools/serial_log.py` reads a board's serial output and survives the C3's port disappearing on reset.
 - **The bot can only be driven from his Telegram account.** Serial shows what the board did, never what Telegram showed him, so say which of the two a claim rests on.

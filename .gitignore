@@ -19,3 +19,5 @@ build/
 # Claude and tool files
 .claude/
 graphify-out/
+# Kept locally, not published (owner's decision 2026-12-06)
+CLAUDE.md

@@ -13,6 +13,6 @@ Before that, `main` was fast-forwarded to `feature/platformio-multichannel` (the
 
 Commit messages and author emails were already clean. The current files were unchanged by it (same tree). A full-history scan afterwards found none of the old values, no token-shaped string, and only noreply emails.
 
-**Every commit ID changed.** IDs quoted in the docs were updated (for example the scan fix is now `ad4ac84`, the ESP8266 registry `15e614b`, the last full ESP32 build `bcab156`). Commit messages that quote IDs were rewritten by filter-repo. Any older clone or backup has the old history and the old values: re-clone, don't pull, and delete old copies.
+**Every commit ID changed.** IDs quoted in the docs were updated (for example the scan fix is now `023063f`, the ESP8266 registry `e463e5c`, the last full ESP32 build `d94c0dc`). Commit messages that quote IDs were rewritten by filter-repo. Any older clone or backup has the old history and the old values: re-clone, don't pull, and delete old copies.
 
 Still open: the bot token was never revoked; old copies outside GitHub may hold it.

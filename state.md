@@ -5,10 +5,9 @@ Updated: 2026-12-06
 Hardware testing of the review fixes, starting on the ESP8266; then the ESP32 spot check.
 
 ## Last done
-- 2026-12-06: MIT license added (`LICENSE`, README section). Committed locally, not pushed.
-- 2026-12-06: Renamed to ESP Telegram Server Manager (README, code comments); new private repo `MazenGomaa/ESP-Telegram-Server-Manager` created, both branches and the tag pushed. The local folder keeps its old name for now. Pre-rewrite backup deleted.
-- 2026-12-06: History rewritten locally: old Wi-Fi credentials, Telegram ID, MACs, network name and LAN IPs replaced with placeholders in every commit; full-history scan clean. All commit IDs changed; IDs in the docs updated. Not yet on GitHub.
-- 2026-12-06: `main` fast-forwarded to `feature/platformio-multichannel` (the two are level). Owner deleted the old GitHub repo.
+- 2026-12-06: Repo made public. Before that, CLAUDE.md was removed from every commit (kept locally, now ignored), all commit IDs changed again, docs remapped, both branches and the tag force-pushed. [history](docs/history/2026-12-06-public-release.md)
+- 2026-12-06: MIT license added; `main` fast-forwarded to the feature branch, both pushed.
+- 2026-12-06: Renamed to ESP Telegram Server Manager; new GitHub repo `MazenGomaa/ESP-Telegram-Server-Manager`. First history rewrite: private values replaced with placeholders in every commit.
 - 2026-12-06: Conventions v1 and privacy rules adopted; STATUS.md split into this file, docs/boards.md, docs/decisions.md and docs/history/.
 - 2026-12-04: Review fixes committed (not flashed anywhere yet); bot token scrubbed from history.
 
@@ -19,11 +18,11 @@ Hardware testing of the review fixes, starting on the ESP8266; then the ESP32 sp
 4. Open review items in docs/review-2026-10-20.md: two owner decisions first (LED polarity, `/scan` with one argument). Waits on: owner.
 5. TESTS.md section C (C3 relay and sense pins), D (real hardware), E (restarts, slow polls). Waits on: owner.
 6. Optional A16 to A19 (button wiring) on the ESP8266, only if a relay is wired to a power button. Waits on: owner.
-7. Before the repo goes public: revoke the bot token in @BotFather (old copies outside GitHub may hold it), put the new one in `src/secrets.h`, reflash. Delete old clones or backups from before 2026-12-06. Waits on: owner.
+7. Revoke the old bot token in @BotFather (the repo is public now; old copies outside GitHub may hold the token), put the new one in `src/secrets.h`, reflash. Delete old clones and backups from before the 12-06 rewrites, including the bundle in Claude's temp folder. Waits on: owner.
 8. Once the work is merged for good, `feature/platformio-multichannel` can be deleted to leave only `main`. Waits on: owner.
 
 ## Where to look
-- CLAUDE.md: rules, conventions, privacy rules, doc map.
+- CLAUDE.md (local only, not in the repo): rules, conventions, privacy rules, doc map.
 - docs/TESTS.md: the tests still to run.
 - docs/boards.md: what is flashed on each board, test rig, board limits.
 - docs/decisions.md: decided against or deferred; how the work is done.
