@@ -5,6 +5,7 @@ Updated: 2026-12-06
 Hardware testing of the committed review fixes, starting on the ESP8266; then the ESP32 spot check before merging into `main`.
 
 ## Last done
+- 2026-12-06: Pushed `a75c5cc`; deleted the merged `feature/telegram-features` on GitHub. Branches now: `main` and `feature/platformio-multichannel`.
 - 2026-12-06: Conventions v1 and privacy rules adopted; STATUS.md split into this file, docs/boards.md, docs/decisions.md and docs/history/; private values replaced with placeholders in the current files.
 - 2026-12-04: Review fixes committed (not flashed anywhere yet); bot token scrubbed from all git history.
 - 2026-10-20: ESP8266 device registry and /scan; scan-loss fix; `/add` by MAC. Flashed on the ESP8266.
@@ -17,7 +18,6 @@ Hardware testing of the committed review fixes, starting on the ESP8266; then th
 5. TESTS.md section C (C3 relay and sense pins), D (real hardware), E (restarts, slow polls). Waits on: owner.
 6. Optional A16 to A19 (button wiring) on the ESP8266, only if a relay is wired to a power button. Waits on: owner.
 7. Before the repo goes public: revoke/rotate the bot token; rotate the old Wi-Fi password if that network is still used; rewrite history to drop the old Wi-Fi credentials, Telegram ID and MAC from the 2026-07 plan files (first added in `f366914`, `8df8705`, `7d8c6bb`); full-history privacy scan. Waits on: owner's OK, then Claude.
-8. `origin/feature/telegram-features` is fully merged into `main` and can be deleted. Waits on: owner.
 
 ## Where to look
 - CLAUDE.md: rules, conventions, privacy rules, doc map.

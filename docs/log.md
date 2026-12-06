@@ -2,6 +2,7 @@
 
 One dated line per finished task, newest first. Detail, where there is any, is in [history/](history/) or the linked doc.
 
+- 2026-12-06: Pushed `a75c5cc`; deleted remote branch `feature/telegram-features` (fully merged into `main`).
 - 2026-12-06: Conventions v1 adopted (CLAUDE.md: visibility L, conventions, privacy rules). STATUS.md split into state.md, boards.md, decisions.md and history/. Real Wi-Fi credentials, Telegram ID, MAC, IPs and port numbers replaced with placeholders in current files (still in git history). .gitignore extended.
 - 2026-12-04: Review fixes committed; bot token scrubbed from all history, commit IDs changed; project folder moved. [history](history/2026-12-04-review-fixes-and-history-rewrite.md)
 - 2026-10-20: Scan lists fixed on the ESP8266; `/add` by MAC without a sweep (`c3c129c`). [history](history/2026-10-20-scan-fix-add-by-mac.md)
