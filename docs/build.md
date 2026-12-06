@@ -24,13 +24,13 @@ To run a single test, filter by name: `pio test -e native -f test_core`.
 ## Verification
 
 - Native tests cover `lib/core/` only: channel behaviour, scan pacing, STUN packets, parsing, validation and formatting.
-- Telegram, Wi-Fi, ARP, NVS and real GPIO behaviour can only be verified on hardware, by the owner.
+- Telegram, Wi-Fi, ARP, NVS and real GPIO behaviour can only be verified on real hardware.
 - After any code change: run the native tests and compile all three environments.
 - **Never run an `upload` target unless asked.**
 
 ## Checking behaviour on a connected board
 
-The bot can only be driven from the owner's Telegram account, but a lot can be verified without it, through the serial port:
+The bot can only be driven from the authorized Telegram account, but a lot can be verified without it, through the serial port:
 
 - **Boot log.** Reset the board and read Serial: it prints the relay and sense pins as found at boot, the Wi-Fi signal, the last reset reason, the Telegram connect time and "Setup done". A watchdog reset or a crash shows up here.
 - **Per-message timing.** Every handled message prints `[msg] t=... age=...s handled in ...ms rssi=...`: how late it arrived, how long the handler ran, and the signal.
@@ -40,9 +40,9 @@ The bot can only be driven from the owner's Telegram account, but a lot can be v
 
 The ESP32 dev board appears as a CH9102 serial port, the ESP32-C3 Super Mini as an Espressif USB device, the ESP8266 module as a CP2102 port. Port numbers vary per machine: check with `pio device list`.
 
-## The owner's Windows machine
+## Building on Windows
 
-- `pio` is not on `PATH`. Use `%USERPROFILE%\.platformio\penv\Scripts\pio.exe`.
+- If `pio` is not on `PATH`, use `%USERPROFILE%\.platformio\penv\Scripts\pio.exe`.
 - **Run it from PowerShell, not Git Bash.** Under Git Bash the ESP-IDF tool installer aborts with "MSys/Mingw is not supported" and the RISC-V (C3) toolchain never installs.
 - Compiler errors go to stderr. To capture them in PowerShell: `cmd /c "<pio.exe> run -e <env> 2>&1"`.
 - The first build of an environment downloads its toolchain and can take 10+ minutes. Run it in the background.

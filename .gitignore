@@ -19,5 +19,6 @@ build/
 # Claude and tool files
 .claude/
 graphify-out/
-# Kept locally, not published (owner's decision 2026-12-06)
-CLAUDE.md
+# Dev files: local nested repo, never published (conventions v2); root CLAUDE.md is a stub
+dev/
+/CLAUDE.md
