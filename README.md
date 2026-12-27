@@ -1,6 +1,6 @@
-# ESP Telegram Server Manager
+> **Note:** This is a vibe coded project and was built by Claude Code, working iteratively with the project owner across design, implementation, review, testing, and fixes, feel free to add your own tests and verification, open issues or reuse.
 
-> **Note:** This project was built by [Claude](https://claude.com/claude-code) (Anthropic's Claude Code), working iteratively with the project owner across design, implementation, review, and fixes.
+# ESP Telegram Server Manager
 
 A Telegram bot running on an ESP32, ESP32-C3 or ESP8266 that remotely powers, wakes and checks machines. It switches relays wired to their power supplies or power buttons, reads sense lines that show whether each machine is powered, and sends Wake-on-LAN packets. It is built for machines you can't physically reach, and the ESP is meant to run unattended, 24/7.
 
